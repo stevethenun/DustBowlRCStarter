@@ -14,6 +14,7 @@
   <script src="/js/race-sounds.js" defer></script>
   <script src="/js/race-calls.js" defer></script>
   <script src="/js/live-race-control.js" defer></script>
+  <script src="/js/pit-radio-archive.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -85,6 +86,17 @@
               </select>
               <label class="control-option"><input type="checkbox" name="banter" checked> Pit-lane banter <small>(occasional jokes)</small></label>
               <p class="status" id="control-sound-status" role="status"></p>
+              <details class="control-archive" id="control-archive">
+                <summary>Archive sound bites</summary>
+                <p class="control-help">Real Arnold Schwarzenegger interview clips. Tap to play; they don’t replace the race calls.</p>
+                <div class="control-actions">
+                  <button class="quiet" type="button" data-archive-clip="can-do-it">We can do it</button>
+                  <button class="quiet" type="button" data-archive-clip="stop-whining">Stop whining</button>
+                </div>
+                <audio id="control-archive-player" preload="none"></audio>
+                <p class="status" id="control-archive-status" role="status"></p>
+                <p class="control-help">Short excerpts trimmed and levelled from the <a href="https://commons.wikimedia.org/wiki/File:Arnold_Schwarzenegger%27s_suggestions_for_a_cleaner_world.webm" target="_blank" rel="noopener">2018 World Economic Forum interview</a> (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>). No affiliation or endorsement.</p>
+              </details>
             </section>
             <p class="control-help">Keep this screen open and in the foreground for the best audio. One phone controls the heat; others can watch <a href="/live.html">Live standings</a>.</p>
             <div class="control-actions">

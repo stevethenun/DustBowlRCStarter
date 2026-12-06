@@ -41,3 +41,9 @@ label.control-option { display: flex; align-items: center; gap: 9px; margin-bloc
 .control-radio { display: flex; align-items: baseline; gap: .4rem .75rem; flex-wrap: wrap; margin-block: 10px; padding: .6rem .75rem; border-left: 3px solid var(--amber); background: #151618; color: var(--paper); }
 .control-radio-label { font: 800 .72rem/1.35 var(--mono); letter-spacing: .12em; color: var(--amber); }
 .control-option small { color: var(--muted); }
+
+.control-archive { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.control-archive summary { cursor: pointer; padding-block: 5px; color: var(--amber); }
+.control-archive .control-actions { margin-top: 9px; }
+.control-archive .quiet { min-height: 44px; }
+#control-archive-status:empty { display: none; }

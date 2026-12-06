@@ -395,6 +395,7 @@
         if (document.hidden && active(heat)) audio?.stopVoice();
         if (!document.hidden && active(heat)) { void takeWakeLock(heat);heartbeat(); }
     });
+    window.addEventListener("dustbowl:archive-preview",()=>{ if (preview) stopPreview(); });
     window.addEventListener("pagehide",()=>{ if (preview) stopPreview(); });
     window.addEventListener("online",()=>{ if (heat && !heat.lost && !heat.terminalSent) void publish(); });
     window.addEventListener("offline",()=>{
