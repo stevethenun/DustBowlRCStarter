@@ -1,19 +1,25 @@
-"""Render original race calls with FFmpeg's Flite synthesizer (no game assets).
+"""Create original Pit Radio calls with Kokoro-82M via kokoro-onnx.
 
-Run from this repository with Python 3 and FFmpeg built with flite/libmp3lame.
-Phrases start on 2.5-second boundaries in the order shared by race-sounds.js.
-The v1 files are intentionally left untouched for previously cached pages.
+Use Python 3 with kokoro-onnx, NumPy and FFmpeg/libmp3lame. Download
+kokoro-v1.0.int8.onnx and voices-v1.0.bin from kokoro-onnx's
+model-files-v1.0 release, then run:
+    python tools/build-race-voices.py /path/to/model.onnx /path/to/voices.bin
+
+Only the rendered clips are deployed. Older sprites are kept for open tabs.
 """
 from array import array
-from concurrent.futures import ThreadPoolExecutor
+import argparse
 from pathlib import Path
 import math
+import numpy as np
+from kokoro_onnx import Kokoro
+import onnxruntime as ort
 import subprocess
 
 RATE = 24000
 SLOT = RATE * 5 // 2
 CUES = (
-    "Three", "Two", "One", "Go!", "Ten seconds left", "Thirty seconds left", "Race over",
+    "Three!", "Two!", "One!", "Go!", "Ten seconds left", "Thirty seconds left", "Race over",
     "One minute left", "New race leader", "Leader likely on the final lap",
     "Second place", "Third place", "Fourth place", "Fifth place", "Sixth place",
     "Seventh place", "Eighth place", "Ninth place", "Tenth place", "Eleventh place",
@@ -24,14 +30,11 @@ CUES = (
     "The finish line is the other way.", "The cones are not checkpoints.",
 )
 VOICES = {
-    "track": ("slt", "atempo=1.10", 125),
-    "rig": ("rms", "asetrate=14700,aresample=16000,atempo=1.19", 125),
-    "droid": ("kal16", "atempo=1.17,tremolo=f=27:d=0.55", 125),
-    # A generic deep, gravelly delivery, not an imitation of a particular actor.
-    "action": ("awb", "asetrate=12600,aresample=16000,atempo=1.39,"
-                        "tremolo=f=36:d=0.28,acompressor=threshold=0.15:ratio=2.7:attack=5:release=62", 82),
+    "track": ("af_heart", "en-us", 1.07),
+    "rig": ("am_onyx", "en-us", 1.04),
+    "droid": ("bf_emma", "en-gb", 1.05),  # The old Pit Droid ID now maps to Pit Chief.
+    "action": ("am_fenrir", "en-us", 1.08),
 }
-
 
 def raw(args, data=None):
     return subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args],
@@ -46,11 +49,14 @@ def trim(samples):
     return samples[max(0, audible[0] - 240): audible[-1] + 600]
 
 
-def phrase(job):
-    voice, fx, highpass, text = job
-    samples = trim(array("h", raw(["-f", "lavfi", "-i", f"flite=text='{text}':voice={voice}",
-                                   "-af", fx + f",highpass=f={highpass},lowpass=f=7500",
-                                   "-ac", "1", "-ar", str(RATE), "-f", "s16le", "-"])))
+def phrase(engine, voice, lang, speed, text):
+    wave, sample_rate = engine.create(text, voice=voice, speed=speed, lang=lang)
+    if sample_rate != RATE:
+        raise ValueError(f"Unexpected Kokoro sample rate: {sample_rate}")
+    pcm = (np.clip(wave,-1,1)*32767).astype("<i2").tobytes()
+    samples = trim(array("h", raw(["-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-",
+                                    "-af", "highpass=f=65,lowpass=f=10000",
+                                    "-f", "s16le", "-"], pcm)))
     # Leave a clean boundary between slots, including on decoders with MP3 priming.
     # Keep the four start cues short enough to finish ahead of the next count.
     limit = int(RATE * (.94 if text in CUES[:4] else 2.33))
@@ -70,18 +76,26 @@ def phrase(job):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model")
+    parser.add_argument("voices")
+    args = parser.parse_args()
+    options = ort.SessionOptions()
+    options.intra_op_num_threads = 3
+    options.inter_op_num_threads = 1
+    session = ort.InferenceSession(args.model, sess_options=options, providers=["CPUExecutionProvider"])
+    engine = Kokoro.from_session(session,args.voices)
     out = Path(__file__).resolve().parents[1] / "audio"
     out.mkdir(exist_ok=True)
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for key, (voice, fx, highpass) in VOICES.items():
-            clips = list(pool.map(phrase, [(voice, fx, highpass, text) for text in CUES]))
-            target = out / f"race-voice-{key}-v2.mp3"
-            raw(["-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-",
-                 "-map_metadata", "-1", "-c:a", "libmp3lame", "-q:a", "7", str(target)],
-                b"".join(clip for clip, _ in clips))
-            times = [seconds for _, seconds in clips]
-            print(f"{target.name}: {len(clips)} clips, {target.stat().st_size} bytes, "
-                  f"spoken clips {min(times):.2f}–{max(times):.2f}s")
+    for key, (voice, lang, speed) in VOICES.items():
+        clips = [phrase(engine,voice,lang,speed,text) for text in CUES]
+        target = out / f"race-voice-{key}-v3.mp3"
+        raw(["-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-",
+             "-map_metadata", "-1", "-c:a", "libmp3lame", "-q:a", "6", str(target)],
+            b"".join(clip for clip, _ in clips))
+        times = [seconds for _, seconds in clips]
+        print(f"{target.name}: {len(clips)} clips, {target.stat().st_size} bytes, "
+              f"spoken clips {min(times):.2f}–{max(times):.2f}s",flush=True)
 
 
 if __name__ == "__main__":

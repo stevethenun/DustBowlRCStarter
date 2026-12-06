@@ -53,7 +53,7 @@
         if (!Audio) return Promise.resolve();
         const task = (async () => {
             context ||= new Audio();
-            const file = await fetch("/audio/race-voice-" + id + "-v2.mp3");
+            const file = await fetch("/audio/race-voice-" + id + "-v3.mp3");
             if (!file.ok) throw new Error("Announcer file unavailable.");
             const buffer = await context.decodeAudioData(await file.arrayBuffer());
             buffers.set(id,{buffer,durations:measureClips(buffer)});
@@ -82,7 +82,9 @@
         const duration = new Map();
         for (const [index,cue] of slotNames.entries()) {
             const start = Math.round(index*SLOT_SECONDS*sampleRate);
-            let end = Math.min(samples.length,Math.round((index+1)*SLOT_SECONDS*sampleRate))-1;
+            // Leave the encoder's guard band alone: faint MP3 pre-echo
+            // from the next slot isn't part of this spoken line.
+            let end = Math.min(samples.length,start+Math.round(2.36*sampleRate))-1;
             while (end > start && Math.abs(samples[end]) < .003) end--;
             if (end > start) duration.set(cue,Math.min(SLOT_SECONDS,(end-start+1)/sampleRate+.065));
         }

@@ -16,16 +16,17 @@ Open **Bluetooth check** on the Android controller and use the browser's chooser
 
 Voice countdown is the default. Dirt Kart 16 plays three short pulses and a
 longer GO pulse. The other sound packs are Stock Beeps, Galaxy Lawn Mower,
-and Final Boss: The Curb. Pick Track Announcer, Big Rig, or Pit Droid with any
+and Final Boss: The Curb. Pick Track Announcer, Big Rig, Pit Chief, or Action Hero with any
 pack; choose Off for effects alone with the non-voice packs. If the selected
 voice is not ready, Voice countdown uses stock tones rather than missing a cue.
 
 Preview plays the cues without claiming the controller or publishing a heat.
 The pack and announcer preferences are local to that browser. The cues stay on
 the controlling device and aren't sent to Live standings. All audio is original:
-oscillator effects plus the original calls synthesized with CMU Flite. Rebuild
-the voice assets with `python tools/build-race-voices.py`; FFmpeg needs Flite
-and libmp3lame.
+oscillator effects plus the original calls rendered offline with the Apache-2.0
+[Kokoro-82M model](https://huggingface.co/hexgrad/Kokoro-82M). The site serves
+only the audio files, with no voice API, keys or live service. See
+`tools/build-race-voices.py` for reproducible generation.
 
 ### Live pit radio
 
