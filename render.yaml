@@ -2,7 +2,7 @@ services:
   - type: web
     name: dust-bowl-rc
     runtime: python
-    plan: starter
+    plan: free
     region: oregon
     branch: master
     buildCommand: python -m py_compile hosted.py
@@ -14,9 +14,3 @@ services:
         value: dustbowl
       - key: CLUB_PASSWORD
         generateValue: true
-      - key: DATA_DIR
-        value: /var/data
-    disk:
-      name: dust-bowl-race-data
-      mountPath: /var/data
-      sizeGB: 1
