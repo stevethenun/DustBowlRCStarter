@@ -25,6 +25,8 @@ GITHUB_TOKEN = os.environ.get("RACE_DATA_TOKEN", "").strip()
 GITHUB_BRANCH = os.environ.get("RACE_DATA_BRANCH", "main")
 GITHUB_DIRECTORY = "race-results"
 MAX_UPLOAD = 8 * 1024 * 1024
+IMPORT_TOKEN = os.environ.get("RACE_IMPORT_TOKEN", "").strip()
+SHARE_ID_RE = re.compile(r"^[a-f0-9-]{36}$")
 PASSWORD = os.environ.get("CLUB_PASSWORD", "")
 USERNAME = os.environ.get("CLUB_USERNAME", "dustbowl")
 SESSION_COOKIE = "__Host-dustbowl_session"
@@ -165,10 +167,15 @@ def valid_session(token):
     except (ValueError, TypeError):
         return False
 
-def login_page(message=""):
+def shared_race_id(path):
+    value = parse_qs(urlsplit(path).query).get("shared",[""])[0]
+    return value if SHARE_ID_RE.fullmatch(value) else ""
+
+def login_page(message="", shared=""):
+    login_action = "/login?shared=" + shared if shared else "/login"
     error = '<p class="error" role="alert">' + html.escape(message) + '</p>' if message else ""
     return """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#121315"><title>Clubhouse sign-in | Dust Bowl RC</title><link rel="icon" href="/images/club-flag.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles/trackside.css"></head><body class="login-page"><main class="login-layout"><section class="login-banner"><div><p class="eyebrow"><span></span> DUST BOWL RC CLUB</p><h1>DIRT.<br>DUST. <em>GO.</em></h1><p>Race results. Lap times. Bragging rights.</p></div></section><section class="login-panel"><div class="checker" aria-hidden="true"></div><div class="login-form"><div class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M7 34V7h3v27H7Zm5-26c7-5 12 4 21-1v18c-9 5-14-4-21 1V8Z"/><path fill="#121315" d="M12 8q3-2 6-1v6q-3-1-6 1Zm6 5 6 2v6l-6-2Zm6-4 6 0v6h-6Zm6 12 3-2v6l-3 1Z"/></svg></div><p class="eyebrow">PADDOCK ACCESS</p><h2>Enter the clubhouse</h2><p>Use the club sign-in to get to the race archive.</p>""" + error + """<form method="post" action="/login"><label for="username">Club username</label><input id="username" name="username" autocomplete="username" value='""" + html.escape(USERNAME, quote=True) + """' required autocapitalize="none" spellcheck="false"><label for="password">Club password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="button" type="submit">Sign in <span aria-hidden="true">→</span></button></form></div></section></main></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#121315"><title>Clubhouse sign-in | Dust Bowl RC</title><link rel="icon" href="/images/club-flag.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles/trackside.css"><link rel="manifest" href="/race-app.json"><script src="/js/race-app.js" defer></script></head><body class="login-page"><main class="login-layout"><section class="login-banner"><div><p class="eyebrow"><span></span> DUST BOWL RC CLUB</p><h1>DIRT.<br>DUST. <em>GO.</em></h1><p>Race results. Lap times. Bragging rights.</p></div></section><section class="login-panel"><div class="checker" aria-hidden="true"></div><div class="login-form"><div class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M7 34V7h3v27H7Zm5-26c7-5 12 4 21-1v18c-9 5-14-4-21 1V8Z"/><path fill="#121315" d="M12 8q3-2 6-1v6q-3-1-6 1Zm6 5 6 2v6l-6-2Zm6-4 6 0v6h-6Zm6 12 3-2v6l-3 1Z"/></svg></div><p class="eyebrow">PADDOCK ACCESS</p><h2>Enter the clubhouse</h2><p>Use the club sign-in to get to the race archive.</p>""" + error + """<form method="post" action='""" + login_action + """'><label for="username">Club username</label><input id="username" name="username" autocomplete="username" value='""" + html.escape(USERNAME, quote=True) + """' required autocapitalize="none" spellcheck="false"><label for="password">Club password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="button" type="submit">Sign in <span aria-hidden="true">→</span></button></form></div></section></main></body></html>
 """
 
 # Race JSON and public gallery photos deliberately use different repositories or branches
@@ -330,13 +337,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.signed_in():
             return True
         if self.command in ("GET","HEAD") and not self.path.startswith(("/data/","/api/")):
-            self.redirect("/login")
+            shared = shared_race_id(self.path) if urlsplit(self.path).path == "/upload.html" else ""
+            self.redirect("/login?shared=" + shared if shared else "/login")
         else:
             self.reply(401,{"error":"Sign in to the clubhouse first."})
         return False
 
     def show_login(self, message="", status=200):
-        self.send_data(status,login_page(message).encode(),"text/html; charset=utf-8")
+        self.send_data(status,login_page(message, shared_race_id(self.path)).encode(),"text/html; charset=utf-8")
 
     def login(self):
         if self.headers.get("Sec-Fetch-Site") == "cross-site":
@@ -365,7 +373,8 @@ class Handler(BaseHTTPRequestHandler):
         if not ok:
             self.show_login("Incorrect club username or password. Use the club credentials, not your GitHub or Render login.",401)
             return
-        self.redirect("/", SESSION_COOKIE + "=" + make_session() + "; Path=/; Max-Age=" + str(SESSION_SECONDS) + "; HttpOnly; Secure; SameSite=Lax")
+        shared = shared_race_id(self.path)
+        self.redirect("/upload.html?shared=" + shared if shared else "/", SESSION_COOKIE + "=" + make_session() + "; Path=/; Max-Age=" + str(SESSION_SECONDS) + "; HttpOnly; Secure; SameSite=Lax")
 
     def do_HEAD(self):
         self.do_GET()
@@ -377,11 +386,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/login":
             if self.signed_in():
-                self.redirect("/")
+                shared = shared_race_id(self.path)
+                self.redirect("/upload.html?shared=" + shared if shared else "/")
             else:
                 self.show_login()
             return
-        if path in ("/images/dustBowlRCBackground.png", "/images/trackside.webp", "/images/club-flag.svg", "/styles/trackside.css"):
+        if path in ("/images/dustBowlRCBackground.png", "/images/trackside.webp", "/images/club-flag.svg", "/styles/trackside.css", "/race-app.json", "/race-sw.js", "/js/race-inbox.js", "/js/race-app.js", "/images/race-icon-192.png", "/images/race-icon-512.png"):
             asset = ROOT / path[1:]
             if asset.is_file():
                 self.send_data(200, asset.read_bytes(), MIME[asset.suffix])
@@ -434,6 +444,25 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.redirect("/login", SESSION_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
             return
+        if path == "/share-race":
+            self.redirect("/upload.html?share-failed=1")
+            return
+        if path == "/api/share-import":
+            if self.headers.get("Sec-Fetch-Site") == "cross-site":
+                self.reply(403, {"error":"Cross-site import rejected."})
+                return
+            if len(IMPORT_TOKEN) < 32:
+                self.reply(503, {"error":"iPhone Shortcut publishing is not configured yet."})
+                return
+            key = self.headers.get("Authorization", "")
+            if not hmac.compare_digest(key.encode("utf-8"), ("Bearer " + IMPORT_TOKEN).encode()):
+                self.reply(401, {"error":"The Shortcut import key is incorrect."})
+                return
+            if self.headers.get("Content-Type","").split(";")[0].lower() not in ("application/json", "application/octet-stream", "text/plain"):
+                self.reply(415, {"error":"Send the LapMonitor export as the request body."})
+                return
+            self.import_race()
+            return
         if not self.auth():
             return
         if path == "/api/race-photos":
@@ -446,6 +475,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Content-Type","").split(";")[0].strip() != "application/json" or self.headers.get("X-DustBowl-Upload") != "1":
             self.reply(415,{"error":"Expected a JSON upload from the club page."})
             return
+        self.import_race()
+
+    def import_race(self):
+        if not configured():
+            self.reply(503, {"error":"Uploads need the club’s private race-results storage connected."})
+            return
         try:
             length = int(self.headers.get("Content-Length","0"))
             if not 0 < length <= MAX_UPLOAD:
@@ -453,7 +488,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             record = parse_upload(self.rfile.read(length))
             added = store_upload(record)
-            self.reply(201 if added else 200,{"file":record[0],"date":record[1],"title":record[2],"duplicate":not added})
+            self.reply(201 if added else 200,{"file":record[0],"date":record[1],"title":record[2],"duplicate":not added,"url":"/raceday.html?file=" + quote(record[0],safe="")})
         except (ValueError,TypeError,OverflowError,UnicodeError,RecursionError) as exc:
             self.reply(400,{"error":str(exc)})
         except StorageError as exc:
