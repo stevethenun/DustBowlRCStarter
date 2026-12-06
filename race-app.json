@@ -9,16 +9,22 @@
   "background_color": "#111214",
   "icons": [
     {
-      "src": "/images/race-icon-192.png",
+      "src": "/images/dust-bowl-icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/images/race-icon-512.png",
+      "src": "/images/dust-bowl-icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/images/dust-bowl-icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "share_target": {

@@ -39,6 +39,13 @@ LOGIN_LOCK = threading.Lock()
 FILE_RE = re.compile(r"^[A-Za-z0-9_-]+\.json$")
 MIME = {".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json; charset=utf-8",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".svg":"image/svg+xml",".webp":"image/webp",".ico":"image/x-icon"}
 
+PUBLIC_CLUB_ART = frozenset({
+    "/images/dust-bowl-club-logo.webp", "/images/dust-bowl-club-mark.webp",
+    "/images/dust-bowl-icon-192.png", "/images/dust-bowl-icon-512.png",
+    "/images/dust-bowl-icon-maskable.png", "/images/dust-bowl-icon-apple-touch.png",
+    "/images/dust-bowl-icon-favicon.png",
+})
+
 class StorageError(Exception):
     pass
 
@@ -283,7 +290,7 @@ def login_page(message="", shared=""):
     login_action = "/login?shared=" + shared if shared else "/login"
     error = '<p class="error" role="alert">' + html.escape(message) + '</p>' if message else ""
     return """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#121315"><title>Clubhouse sign-in | Dust Bowl RC</title><link rel="icon" href="/images/club-flag.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles/trackside.css"><link rel="manifest" href="/race-app.json"><script src="/js/race-app.js" defer></script></head><body class="login-page"><main class="login-layout"><section class="login-banner"><div><p class="eyebrow"><span></span> DUST BOWL RC CLUB</p><h1>DIRT.<br>DUST. <em>GO.</em></h1><p>Race results. Lap times. Bragging rights.</p></div></section><section class="login-panel"><div class="checker" aria-hidden="true"></div><div class="login-form"><div class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M7 34V7h3v27H7Zm5-26c7-5 12 4 21-1v18c-9 5-14-4-21 1V8Z"/><path fill="#121315" d="M12 8q3-2 6-1v6q-3-1-6 1Zm6 5 6 2v6l-6-2Zm6-4 6 0v6h-6Zm6 12 3-2v6l-3 1Z"/></svg></div><p class="eyebrow">PADDOCK ACCESS</p><h2>Enter the clubhouse</h2><p>Use the club sign-in to get to the race archive.</p>""" + error + """<form method="post" action='""" + login_action + """'><label for="username">Club username</label><input id="username" name="username" autocomplete="username" value='""" + html.escape(USERNAME, quote=True) + """' required autocapitalize="none" spellcheck="false"><label for="password">Club password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="button" type="submit">Sign in <span aria-hidden="true">→</span></button></form></div></section></main></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#121315"><title>Clubhouse sign-in | Dust Bowl RC</title><link rel="icon" type="image/png" sizes="64x64" href="/images/dust-bowl-icon-favicon.png"><link rel="apple-touch-icon" sizes="180x180" href="/images/dust-bowl-icon-apple-touch.png"><link rel="stylesheet" href="/styles/trackside.css"><link rel="manifest" href="/race-app.json"><script src="/js/race-app.js" defer></script></head><body class="login-page"><main class="login-layout"><section class="login-banner"><div><p class="eyebrow"><span></span> DUST BOWL RC CLUB</p><h1>DIRT.<br>DUST. <em>GO.</em></h1><p>Race results. Lap times. Bragging rights.</p></div></section><section class="login-panel"><div class="checker" aria-hidden="true"></div><div class="login-form"><img class="club-brand-mark" src="/images/dust-bowl-club-mark.webp" width="180" height="153" alt=""><p class="eyebrow">PADDOCK ACCESS</p><h2>Enter the clubhouse</h2><p>Use the club sign-in to get to the race archive.</p>""" + error + """<form method="post" action='""" + login_action + """'><label for="username">Club username</label><input id="username" name="username" autocomplete="username" value='""" + html.escape(USERNAME, quote=True) + """' required autocapitalize="none" spellcheck="false"><label for="password">Club password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="button" type="submit">Sign in <span aria-hidden="true">→</span></button></form></div></section></main></body></html>
 """
 
 # Race JSON and public gallery photos deliberately use different repositories or branches
@@ -499,7 +506,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.show_login()
             return
-        if path in ("/images/dustBowlRCBackground.png", "/images/trackside.webp", "/images/club-flag.svg", "/styles/trackside.css", "/race-app.json", "/race-sw.js", "/js/race-inbox.js", "/js/race-app.js", "/images/race-icon-192.png", "/images/race-icon-512.png"):
+        if path in PUBLIC_CLUB_ART or path in ("/images/dustBowlRCBackground.png", "/images/trackside.webp", "/images/club-flag.svg", "/styles/trackside.css", "/race-app.json", "/race-sw.js", "/js/race-inbox.js", "/js/race-app.js", "/images/race-icon-192.png", "/images/race-icon-512.png"):
             asset = ROOT / path[1:]
             if asset.is_file():
                 self.send_data(200, asset.read_bytes(), MIME[asset.suffix])

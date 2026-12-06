@@ -34,3 +34,11 @@ label{display:block;margin:0 0 6px;color:var(--paper);font-weight:760;font-size:
 .label-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .archive-filter, #categoryFilter { margin-bottom: .75rem; }
 @media (max-width: 540px) { .heat-edit { grid-template-columns: 1fr; } }
+
+/* Original Dust Bowl RC club artwork; keep the trackside layout and trim. */
+.club-brand-mark { display: block; width: 54px; height: auto; flex: none; object-fit: contain; }
+.login-form .club-brand-mark { width: 106px; margin-bottom: 14px; }
+.club-pit-logo { float: right; width: clamp(108px, 13vw, 158px); height: auto; margin: .12rem 0 .5rem .85rem; }
+@media (max-width: 760px) { .club-brand-mark { width: 46px; } }
+@media (max-width: 370px) { .club-pit-logo { width: 92px; margin-left: .6rem; } }
+.home .pit-panel { display: flow-root; }
