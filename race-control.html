@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/styles/trackside.css"><link rel="stylesheet" href="/styles/track-menu.css"><script src="/js/track-menu.js" defer></script>
   <link rel="stylesheet" href="/styles/live-race-control.css">
   <script src="/js/race-app.js" defer></script>
+  <script src="/js/race-sounds.js" defer></script>
   <script src="/js/live-race-control.js" defer></script>
 </head>
 <body>
@@ -58,11 +59,25 @@
             <label>Drivers (1–16, one per line)
               <textarea name="drivers" rows="4" maxlength="1312" required placeholder="Enter the names the pits should see"></textarea>
             </label>
-            <label class="control-option"><input name="voice" type="checkbox" checked> Speak countdown and race warnings</label>
+            <section class="control-sound" aria-labelledby="control-sound-title">
+              <p class="eyebrow" id="control-sound-title">PIT RADIO / SOUND PACK</p>
+              <div class="control-sound-row">
+                <label for="control-sound-pack" class="control-visually-hidden">Race sound pack</label>
+                <select id="control-sound-pack" name="soundPack" aria-describedby="control-sound-note">
+                  <option value="stock">Stock Beeps</option>
+                  <option value="dirtkart">Dirt Kart 16</option>
+                  <option value="galaxy">Galaxy Lawn Mower</option>
+                  <option value="curb">Final Boss: The Curb</option>
+                </select>
+                <button class="button outline" type="button" id="control-test-sound">Preview pack</button>
+              </div>
+              <p class="control-help" id="control-sound-note">Original cues for countdown, go, warnings, and finish. Saved on this device.</p>
+              <label class="control-option"><input name="voice" type="checkbox" checked> Speak countdown and race warnings</label>
+              <p class="status" id="control-sound-status" role="status"></p>
+            </section>
             <p class="control-help">Keep this screen open and in the foreground for the best audio. One phone controls the heat; others can watch <a href="/live.html">Live standings</a>.</p>
             <div class="control-actions">
               <button class="button" type="submit" id="control-start">Start race</button>
-              <button class="button outline" type="button" id="control-test-sound">Test sound</button>
             </div>
           </fieldset>
           <p class="status" id="control-setup-status" role="status"></p>

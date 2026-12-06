@@ -26,3 +26,11 @@ label.control-option { display: flex; align-items: center; gap: 9px; margin-bloc
 .control-driver-lap { color: var(--amber); font-weight: 850; }
 .control-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 @media(max-width:600px) { .control-fields { grid-template-columns: 1fr; } }
+
+.control-sound { background: #171719; border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 6px; padding: 12px 14px; margin-block: 14px; }
+.control-sound-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; max-width: 34rem; }
+.control-sound .control-help { margin-block: 7px 0; }
+.control-sound .control-option { margin-bottom: 0; }
+#control-sound-status { margin-block: 8px 0; }
+#control-sound-status:empty { display: none; }
+@media (max-width: 420px) { .control-sound-row { grid-template-columns: minmax(0, 1fr); } .control-sound-row button { justify-self: start; } }

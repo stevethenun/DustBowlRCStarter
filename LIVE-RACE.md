@@ -11,3 +11,12 @@ Only one controller can publish at a time. If its updates stop for about 45 seco
 
 ## Bluetooth check
 Open **Bluetooth check** on the Android controller and use the browser's chooser with your own timer nearby. This checks whether Chrome can find or connect to the device. It does not read laps or change the timer. The BLE lap-message format and behavior have not been verified on this club's hardware, so automatic Bluetooth laps are not available yet. Keep the official app for scored races. The [Windows LapGw practice probe](tools/lapgw/README.md) is a separate way to validate device output.
+
+### Pit Radio
+
+In the Race Console, select Stock Beeps, Dirt Kart 16, Galaxy Lawn Mower,
+or Final Boss: The Curb. Preview pack plays the countdown, go, warning,
+and finish cues without claiming the controller or publishing a heat.
+The selection is remembered in that browser. Spoken calls are separate,
+and neither the cues nor the speech are sent to the standings page.
+All four packs are original oscillator sequences; no game audio is used.

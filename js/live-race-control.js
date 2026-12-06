@@ -13,13 +13,18 @@
     const abort = el("control-abort");
     const reset = el("control-reset");
     const driverGrid = el("control-driver-cards");
+    const soundPack = el("control-sound-pack");
+    const previewButton = el("control-test-sound");
+    const soundStatus = el("control-sound-status");
+    const audio = window.DustBowlSounds;
+    soundPack.value = audio?.load() ?? "stock";
     const COUNTDOWN = 3000;
     const HEARTBEAT = 2000;
     const MIN_LAP = 1000;
     const LAP_LIMIT = 1000;
-    let heat = null, tickTimer = null, starting = false, sound = null, wakeLock = null;
+    let heat = null, tickTimer = null, starting = false, wakeLock = null;
     let publishing = false, pending = false;
-    let soundTest = null;
+    let preview = null;
 
     const active = value => value && (value.state === "countdown" || value.state === "running");
     const clock = (ms, roundup = false) => {
@@ -28,33 +33,14 @@
     };
     const lapTime = ms => ms === null ? "—" : (ms / 1000).toFixed(2) + " s";
     const updateText = (node, value) => { if (node.textContent !== value) node.textContent = value; };
-    function unlockSound() {
-        const Audio = window.AudioContext || window.webkitAudioContext;
-        if (!Audio) return false;
-        try {
-            sound ||= new Audio();
-            if (sound.state !== "running") sound.resume().catch(() => {});
-            return true;
-        } catch {
-            return false;
+    function stopPreview(message = "") {
+        if (preview) {
+            clearTimeout(preview.timer);
+            preview.cancel?.();
+            preview = null;
         }
-    }
-    function beep(high = false) {
-        if (!sound || sound.state !== "running") return false;
-        try {
-            const oscillator = sound.createOscillator(), gain = sound.createGain();
-            const time = sound.currentTime;
-            oscillator.type = "sine";
-            oscillator.frequency.value = high ? 960 : 540;
-            gain.gain.setValueAtTime(.001,time);
-            gain.gain.exponentialRampToValueAtTime(.24,time+.018);
-            gain.gain.exponentialRampToValueAtTime(.001,time + (high ? .36 : .16));
-            oscillator.connect(gain);gain.connect(sound.destination);
-            oscillator.start(time);oscillator.stop(time + (high ? .38 : .18));
-            return true;
-        } catch {
-            return false;
-        }
+        updateText(previewButton,"Preview pack");
+        updateText(soundStatus,message);
     }
     function speak(value, enabled) {
         if (!enabled || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
@@ -225,7 +211,7 @@
         value.stoppedAt = at;value.state = state;
         releaseWakeLock();
         if (state === "finished") {
-            beep(true);speak("Race over.",value.voice);
+            audio?.play(value.soundPack,"finish");speak("Race over.",value.voice);
         } else {
             cancelVoice();
         }
@@ -240,11 +226,11 @@
             const n = Math.ceil((value.goAt - time) / 1000);
             if (n <= 0) {
                 value.state = "running";
-                beep(true);speak("Go!",value.voice);
+                audio?.play(value.soundPack,"go");speak("Go!",value.voice);
                 void publish();
             } else if (n !== value.lastCountdown) {
                 value.lastCountdown = n;
-                beep();speak(String(n),value.voice);
+                audio?.play(value.soundPack,"tick");speak(String(n),value.voice);
             }
         }
         if (value.state === "running") {
@@ -265,10 +251,10 @@
             if (left <= 10000 && !value.warned10) {
                 value.warned10 = true;
                 value.warned30 = true;
-                beep();speak("Ten seconds left.",value.voice);
+                audio?.play(value.soundPack,"warning");speak("Ten seconds left.",value.voice);
             } else if (left <= 30000 && value.durationMs > 35000 && !value.warned30) {
                 value.warned30 = true;
-                beep();speak("Thirty seconds left.",value.voice);
+                audio?.play(value.soundPack,"warning");speak("Thirty seconds left.",value.voice);
             }
         }
         draw(value,time);
@@ -299,15 +285,15 @@
         const title = clean(fields.get("title"));
         if (!title) throw new Error("Enter a race or heat name.");
         return {title,category:clean(fields.get("category")),mode:fields.get("mode"),durationMs:duration*1000,
-            names,voice:fields.has("voice")};
+            names,voice:fields.has("voice"),soundPack:audio?.normalize(fields.get("soundPack")) ?? "stock"};
     }
     form.addEventListener("submit",async event => {
         event.preventDefault();
         if (starting || heat) return;
         let options;
         try { options = setupValues(); } catch(error) { updateText(setupStatus,error.message);return; }
-        clearTimeout(soundTest);soundTest = null;
-        unlockSound();
+        stopPreview();
+        void audio?.unlock();
         // Native browsers can restrict speech until used in a direct gesture.
         // Give the operator a short preflight cue while the controller slot is claimed.
         if (options.voice) speak("Preparing heat.",true);
@@ -345,25 +331,29 @@
             starting = false;fieldset.disabled = Boolean(heat);
         }
     });
-    el("control-test-sound").addEventListener("click",()=>{
+    soundPack.addEventListener("change",()=>{
+        stopPreview();
+        audio?.save(soundPack.value);
+    });
+    previewButton.addEventListener("click",async ()=>{
         if (starting || heat) return;
-        clearTimeout(soundTest);
-        if (!unlockSound()) {
-            updateText(setupStatus,"This browser couldn’t start audio. The visible countdown still works.");
-            return;
-        }
-        const voice = form.elements.namedItem("voice").checked;
-        // Resume is invoked in the click handler above, before any timer or fetch.
-        speak("Dust Bowl sound check.",voice);
-        const start = () => {
-            if (heat || starting) return;
-            beep();
-            soundTest = setTimeout(()=>{
-                if (!heat && !starting) beep(true);
-            },325);
-        };
-        if (sound.state === "running") start(); else sound.resume().then(start).catch(()=>{});
-        updateText(setupStatus,"Sound test: listen for a short beep and a higher GO tone.");
+        if (preview) { stopPreview("Preview stopped.");return; }
+        const pack = soundPack.value;
+        const name = soundPack.selectedOptions[0].textContent;
+        const failed = "Audio couldn’t start. Check your device audio; the visible countdown still works.";
+        const sample = {cancel:null,timer:null};
+        preview = sample;
+        updateText(previewButton,"Stop preview");
+        updateText(soundStatus,"Starting preview…");
+        sample.timer = setTimeout(()=>{ if (preview === sample) stopPreview(failed); },2500);
+        // Invoke resume directly from the tap to unlock phone audio.
+        const unlocked = await audio?.unlock();
+        if (preview !== sample || heat || starting) return;
+        clearTimeout(sample.timer);
+        sample.cancel = unlocked ? audio.preview(pack) : null;
+        if (!sample.cancel) { stopPreview(failed);return; }
+        updateText(soundStatus,"Previewing " + name + ": 3–2–1, go, a warning, then finish.");
+        sample.timer = setTimeout(()=>{ if (preview === sample) stopPreview("Preview complete."); },audio.previewMs);
     });
     end.addEventListener("click",()=>{
         if (heat?.state === "running" && window.confirm("End this heat and show its current standings as final?")) finish(heat,"finished");
@@ -384,8 +374,10 @@
         form.elements.namedItem("title").focus();
     });
     document.addEventListener("visibilitychange",()=>{
+        if (document.hidden && preview) stopPreview();
         if (!document.hidden && active(heat)) { void takeWakeLock(heat);heartbeat(); }
     });
+    window.addEventListener("pagehide",()=>{ if (preview) stopPreview(); });
     window.addEventListener("online",()=>{ if (heat && !heat.lost && !heat.terminalSent) void publish(); });
     window.addEventListener("offline",()=>{
         if (heat && !heat.lost && !heat.terminalSent) showSync("Offline. The on-screen clock and laps still work; viewers aren’t receiving updates.",true);
