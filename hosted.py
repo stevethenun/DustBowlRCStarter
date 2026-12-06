@@ -24,6 +24,9 @@ GITHUB_REPO = os.environ.get("RACE_DATA_REPO", "").strip()
 GITHUB_TOKEN = os.environ.get("RACE_DATA_TOKEN", "").strip()
 GITHUB_BRANCH = os.environ.get("RACE_DATA_BRANCH", "main")
 GITHUB_DIRECTORY = "race-results"
+DETAILS_PATH = "/contents/race-details.json"
+DETAILS_LOCK = threading.Lock()
+DETAILS_LIMIT = 800_000
 MAX_UPLOAD = 8 * 1024 * 1024
 IMPORT_TOKEN = os.environ.get("RACE_IMPORT_TOKEN", "").strip()
 SHARE_ID_RE = re.compile(r"^[a-f0-9-]{36}$")
@@ -74,7 +77,7 @@ def require_private():
 def file_path(name):
     return "/contents/" + GITHUB_DIRECTORY + "/" + quote(name, safe="")
 
-def load_index():
+def load_index(include_details=False):
     original = json.loads((ROOT / "data/races.json").read_text(encoding="utf-8-sig"))
     if not configured():
         return sorted(original, key=lambda r:r["date"], reverse=True)
@@ -88,7 +91,112 @@ def load_index():
         match = re.fullmatch(r"(\d{4}-\d{2}-\d{2})--([A-Za-z0-9_-]+)--[a-f0-9]{32}\.json", name)
         if row.get("type") == "file" and match:
             original.append(dict(file=name, date=match[1], title=match[2].replace("_", " ")))
+    if include_details:
+        try:
+            details, _ = read_catalog()
+        except StorageError:
+            details = {}  # A metadata problem should never hide raw results.
+        for row in original:
+            labels = details.get(row["file"], {})
+            if labels.get("title"):
+                row["title"] = labels["title"]
+            row["classes"] = sorted({heat["category"] for heat in labels.get("heats", {}).values()
+                                     if heat.get("category")}, key=str.casefold)
     return sorted(original, key=lambda r:r["date"], reverse=True)
+
+def detail_ref():
+    return "?ref=" + quote(GITHUB_BRANCH, safe="")
+
+def read_catalog():
+    row = github(DETAILS_PATH + detail_ref(), missing=True)
+    if row is None:
+        return {}, None
+    try:
+        data = json.loads(base64.b64decode(row["content"]))
+        if not isinstance(data, dict):
+            raise ValueError()
+        for entry in data.values():
+            if not isinstance(entry, dict) or not isinstance(entry.get("title", ""), str):
+                raise ValueError()
+            heats = entry.get("heats", {})
+            if not isinstance(heats, dict) or any(
+                not isinstance(h, dict) or not isinstance(h.get("category", ""), str)
+                or not isinstance(h.get("name", ""), str) for h in heats.values()
+            ):
+                raise ValueError()
+        return data, row["sha"]
+    except (ValueError, TypeError, KeyError):
+        raise StorageError("Race details could not be read.") from None
+
+def detail_revision(details):
+    return hashlib.sha256(json.dumps(details, sort_keys=True).encode()).hexdigest()
+
+def clean_label(value, maximum):
+    if not isinstance(value, str) or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError("Names and classes must be plain text.")
+    value = " ".join(value.split())
+    if len(value) > maximum:
+        raise ValueError(f"Names and classes must be {maximum} characters or fewer.")
+    return value
+
+def validate_labels(entry, heat_count):
+    if not isinstance(entry, dict) or not isinstance(entry.get("heats", {}), dict):
+        raise ValueError("Invalid race details.")
+    details = {"title": clean_label(entry.get("title", ""), 100), "heats": {}}
+    for key, heat in entry.get("heats", {}).items():
+        if not re.fullmatch(r"(0|[1-9][0-9]{0,2})", key) or int(key) >= heat_count or not isinstance(heat, dict):
+            raise ValueError("One of the heats doesn’t exist in this export.")
+        labels = {"name": clean_label(heat.get("name", ""), 100),
+                  "category": clean_label(heat.get("category", ""), 48)}
+        if any(labels.values()):
+            details["heats"][key] = labels
+    return details if details["title"] or details["heats"] else {}
+
+def race_heat_count(name):
+    if "--" in name:
+        raw = get_uploaded(name)
+    else:
+        path = ROOT / "data" / "results" / name
+        raw = path.read_bytes() if path.is_file() else None
+    if raw is None:
+        return None
+    try:
+        return len(json.loads(raw.decode("utf-8-sig"))["races"])
+    except (KeyError, ValueError, TypeError):
+        raise StorageError("The original race export couldn’t be read.") from None
+
+class DetailsConflict(Exception):
+    pass
+
+def save_race_details(name, entry):
+    count = race_heat_count(name)
+    if count is None:
+        return None
+    details = validate_labels(entry, count)
+    with DETAILS_LOCK:
+        catalog, sha = read_catalog()
+        prior = catalog.get(name, {})
+        if entry.get("revision") != detail_revision(prior):
+            raise DetailsConflict()
+        if details != prior:
+            if details:
+                catalog[name] = details
+            else:
+                catalog.pop(name, None)
+            body = json.dumps(catalog, ensure_ascii=False, separators=(",", ":")).encode()
+            if len(body) > DETAILS_LIMIT:
+                raise StorageError("Race details storage is full.")
+            payload = {"branch": GITHUB_BRANCH, "message": "Update Dust Bowl RC race labels",
+                       "content": base64.b64encode(body).decode()}
+            if sha:
+                payload["sha"] = sha
+            try:
+                github(DETAILS_PATH, method="PUT", payload=payload)
+            except StorageError as exc:
+                if "HTTP 409" in str(exc) or "HTTP 422" in str(exc):
+                    raise DetailsConflict() from None
+                raise
+    return {"details": details, "revision": detail_revision(details)}
 
 def get_uploaded(name):
     if not configured():
@@ -403,9 +511,12 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/api/race-photos", "/api/race-photo"):
             self.photo_get(parse_qs(urlsplit(self.path).query), image=path.endswith("race-photo"))
             return
+        if path == "/api/race-details":
+            self.race_details(parse_qs(urlsplit(self.path).query))
+            return
         if path == "/data/races.json":
             try:
-                self.reply(200,load_index())
+                self.reply(200,load_index(include_details=True))
             except StorageError as exc:
                 self.reply(503,{"error":str(exc)})
             return
@@ -465,6 +576,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self.auth():
             return
+        if path == "/api/race-details":
+            self.race_details(parse_qs(urlsplit(self.path).query), write=True)
+            return
         if path == "/api/race-photos":
             self.photo_write(parse_qs(urlsplit(self.path).query))
             return
@@ -476,6 +590,44 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(415,{"error":"Expected a JSON upload from the club page."})
             return
         self.import_race()
+
+    def race_details(self, query, write=False):
+        name = query.get("file", [""])[0]
+        if not FILE_RE.fullmatch(name) or len(name) > 200:
+            self.reply(400, {"error":"Choose a valid race day."})
+            return
+        if write and (self.headers.get("Sec-Fetch-Site") == "cross-site"
+                      or self.headers.get("X-DustBowl-Details") != "1"
+                      or self.headers.get("Content-Type", "").split(";", 1)[0].strip() != "application/json"):
+            self.reply(403, {"error":"Edit race details from the signed-in club site."})
+            return
+        try:
+            if not configured():
+                raise StorageError("Private race details storage is unavailable.")
+            require_private()
+            if write:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 < length <= 410_000:
+                    self.reply(413, {"error":"Race details are too large."})
+                    return
+                entry = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(entry, dict):
+                    raise ValueError("Invalid race details.")
+                result = save_race_details(name, entry)
+                if result is None:
+                    self.reply(404, {"error":"Race day not found."})
+                    return
+            else:
+                catalog, _ = read_catalog()
+                details = catalog.get(name, {})
+                result = {"details": details, "revision": detail_revision(details)}
+            self.reply(200, result)
+        except DetailsConflict:
+            self.reply(409, {"error":"Someone else saved changes. Reload race details before editing again."})
+        except (ValueError, UnicodeError, RecursionError) as exc:
+            self.reply(400, {"error":str(exc)})
+        except StorageError as exc:
+            self.reply(503, {"error":str(exc)})
 
     def import_race(self):
         if not configured():

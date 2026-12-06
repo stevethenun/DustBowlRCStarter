@@ -14,9 +14,15 @@ This is for completed race exports, not live timing. The web app keeps the origi
 
 1. Open [Dust Bowl RC](https://dust-bowl-rc-3vpx.onrender.com) in Chrome. In Chrome's menu, choose **Add to Home screen**, then **Install** if shown.
 2. In LapMonitor, open a completed race and choose to share/export the result file. Choose **Dust Bowl RC** in the Share menu.
-3. Sign in if asked. The export stays on the device through sign-in. Check the filename, then tap **Import race day** and **View imported results**.
+3. Sign in if asked. The export stays on the device through sign-in. Check the filename and, if you want, use **Name races and choose classes** before tapping **Import race day** and **View imported results**.
 
 If Chrome only offers a plain home screen shortcut or LapMonitor does not offer the club in its Share menu, save the JSON export and choose it in [Race Control](https://dust-bowl-rc-3vpx.onrender.com/upload.html).
+
+## Race titles and classes
+
+- On **Race control**, open **Name races and choose classes** after selecting a file. Optionally rename the race day, rename individual heats, and choose a class for each heat. For a single-class export with multiple heats, **Apply to all heats** saves time. Choose **New class…** for something that isn’t listed.
+- On existing results, open **Edit race details**, then **Save race details**. Use **Filter by class** to find heats on that page or race days in the archive. Results with no assigned class stay visible under **All classes**.
+- The original JSON, lap times, rankings, and photo links stay unchanged. Only signed-in club members can save labels, which are stored in the private archive.
 
 ## iPhone or iPad (Apple Shortcuts)
 

@@ -9,7 +9,12 @@
 
 const DEFAULT_RACE_FILE = "2026-07-04.json";
 
-let raceDayData = null;
+let raceDayData = null, labelState = {details:{}}, readRaceEditor, knownClasses = [];
+const categoryFilter = document.getElementById("categoryFilter");
+const editorPanel = document.getElementById("race-details-panel");
+const detailStatus = document.getElementById("race-details-status");
+const saveDetails = document.getElementById("save-race-details");
+const reloadDetails = document.getElementById("reload-race-details");
 
 const classSelect = document.getElementById("classSelect");
 
@@ -46,8 +51,20 @@ async function loadRaceDay() {
             throw new Error("No races found in this JSON file.");
         }
 
-        buildRaceDropdown();
-        renderRace(0);
+        const requestedClass = new URLSearchParams(location.search).get("class") || "";
+        refreshHeats(requestedClass);
+        editorPanel.hidden = false;
+        detailStatus.textContent = "Loading saved details…";
+        const [details, classes] = await Promise.allSettled([RaceDetails.request(fileName), RaceDetails.available()]);
+        knownClasses = classes.status === "fulfilled" ? classes.value : [];
+        if (details.status === "fulfilled") {
+            labelState = details.value;
+            updateEditor();
+            refreshHeats(requestedClass, Number(classSelect.value));
+            detailStatus.textContent = "";
+        } else {
+            detailStatus.textContent = "Saved labels couldn’t load. Results are still available. Try Reload details.";
+        }
     }
     catch (error) {
         raceName.innerText = "Race Failed To Load";
@@ -61,30 +78,89 @@ function getRaceFileName() {
     return params.get("file") || DEFAULT_RACE_FILE;
 }
 
-function buildRaceDropdown() {
-    classSelect.innerHTML = "";
-
-    raceDayData.races.forEach((race, index) => {
-        const option = document.createElement("option");
-        option.value = index;
-        option.innerText = race.name || `Race ${index + 1}`;
-        classSelect.appendChild(option);
-    });
-
-    classSelect.addEventListener("change", () => {
-        renderRace(Number(classSelect.value));
-    });
+function categoryAt(index) {
+    return labelState.details.heats?.[index]?.category || "";
 }
+
+function heatTitle(index) {
+    return labelState.details.heats?.[index]?.name || raceDayData.races[index].name || `Heat ${index + 1}`;
+}
+
+function refreshHeats(requestedClass = categoryFilter.value, selected = Number(classSelect.value)) {
+    const byClass = new Map();
+    raceDayData.races.forEach((_, i) => {
+        const category = categoryAt(i);
+        const id = category ? "class:" + RaceDetails.key(category) : "none";
+        if (!byClass.has(id)) byClass.set(id, {label:category || "Uncategorized", heats:[]});
+        byClass.get(id).heats.push(i);
+    });
+    const groups = [...byClass].sort(([a,x],[b,y]) => a === "none" ? 1 : b === "none" ? -1 : x.label.localeCompare(y.label));
+    categoryFilter.replaceChildren(new Option("All classes", ""));
+    groups.forEach(([id, group]) => categoryFilter.add(new Option(group.label, id)));
+    categoryFilter.value = byClass.has(requestedClass) ? requestedClass : "";
+    const active = categoryFilter.value;
+    classSelect.replaceChildren();
+    for (const [id, group] of groups) {
+        if (active && id !== active) continue;
+        const options = group.heats.map(i => new Option(heatTitle(i), String(i)));
+        if (!active && groups.length > 1) {
+            const optgroup = document.createElement("optgroup");
+            optgroup.label=group.label;optgroup.append(...options);classSelect.append(optgroup);
+        } else classSelect.append(...options);
+    }
+    if ([...classSelect.options].some(o => o.value === String(selected))) classSelect.value = String(selected);
+    if (classSelect.value !== "") renderRace(Number(classSelect.value));
+}
+
+function updateEditor() {
+    readRaceEditor = RaceDetails.editor(document.getElementById("race-details-editor"), raceDayData.races, labelState.details, knownClasses);
+    saveDetails.disabled = false;
+}
+
+categoryFilter.addEventListener("change", () => raceDayData && refreshHeats());
+classSelect.addEventListener("change", () => {
+    if (raceDayData && classSelect.value !== "") renderRace(Number(classSelect.value));
+});
+
+saveDetails.addEventListener("click", async () => {
+    if (!readRaceEditor) return;
+    const update = readRaceEditor();
+    saveDetails.disabled = true;reloadDetails.disabled = true;
+    detailStatus.textContent = "Saving race details…";
+    try {
+        labelState = await RaceDetails.request(getRaceFileName(), {...update, revision:labelState.revision});
+        refreshHeats();updateEditor();
+        detailStatus.textContent = "Race details saved.";
+    } catch (error) {
+        detailStatus.textContent = error.message;
+    } finally {
+        saveDetails.disabled = false;reloadDetails.disabled = false;
+    }
+});
+
+reloadDetails.addEventListener("click", async () => {
+    reloadDetails.disabled = true;saveDetails.disabled = true;
+    detailStatus.textContent = "Reloading saved details…";
+    try {
+        labelState = await RaceDetails.request(getRaceFileName());
+        refreshHeats();updateEditor();
+        detailStatus.textContent = "Loaded the latest saved details.";
+    } catch(error){
+        detailStatus.textContent = error.message;
+    } finally {
+        reloadDetails.disabled = false;saveDetails.disabled = !readRaceEditor;
+    }
+});
 
 function renderRace(index) {
     const race = raceDayData.races[index];
     const standings = buildStandings(race);
 
-    raceName.innerText = race.name || "Race Results";
+    raceName.innerText = labelState.details.title || heatTitle(index);
     raceDayDate.innerText = formatDate(race.date);
 
     raceDescription.innerText =
-        `${race.duration || "--"} ${race.durationType || "laps"} race • ${standings.length} drivers`;
+        `${labelState.details.title ? heatTitle(index) + " • " : ""}${categoryAt(index) ? categoryAt(index) + " • " : ""}${race.duration || "--"} ${race.durationType || "laps"} race • ${standings.length} drivers`;
 
     raceLength.innerText =
         `${race.duration || "--"} ${race.durationType || ""}`;

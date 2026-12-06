@@ -14,3 +14,23 @@ label{display:block;margin:0 0 6px;color:var(--paper);font-weight:760;font-size:
 @media(max-width:420px){.picker select{font-size:.86rem;padding-left:9px}}.race-date::before{content:'Recorded · ';color:var(--amber)}
 
 .photo-header{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.photo-header label{position:relative;margin:0;cursor:pointer;flex-shrink:0}.photo-header label:focus-within{outline:3px solid var(--amber);outline-offset:4px}.photo-header input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}.photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));gap:12px;margin-top:12px}.photo-tile{background:#111214;border:1px solid var(--line);border-radius:8px;overflow:hidden}.photo-open{display:block;width:100%;padding:0;border:0;background:#111214}.photo-tile img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}.photo-actions{padding:6px 10px;display:flex;justify-content:flex-end}.photo-actions button{min-height:34px;padding:5px 10px}.photo-panel dialog{width:min(92vw,900px);max-width:92vw;max-height:90dvh;background:#191b1e;border:1px solid var(--line);border-radius:10px;padding:12px;color:var(--paper)}.photo-panel dialog::backdrop{background:#000d}.photo-panel dialog form{display:flex;justify-content:flex-end;margin-bottom:8px}.photo-panel dialog img{display:block;width:100%;max-height:74dvh;object-fit:contain}@media(max-width:570px){.photo-header{flex-direction:column;align-items:stretch}.photo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Race labels and class management */
+.race-labels { margin-block: .9rem; }
+.race-labels > summary { cursor: pointer; font-weight: 800; color: #ffdc86; padding-block: .35rem; }
+.race-labels[open] > summary { margin-bottom: .75rem; }
+.label-editor { display: grid; gap: 1rem; margin-block: .8rem 1rem; }
+.label-editor label { display: grid; gap: .4rem; font-weight: 650; min-width: 0; }
+.race-labels [hidden], .archive-filter[hidden] { display: none !important; }
+.label-editor input, .label-editor select { width: 100%; min-width: 0; font: inherit; font-size: 1rem; color: #f7efdb; padding: .65rem .75rem; background: #131519; border: 1px solid #676269; border-radius: .35rem; }
+.label-editor select:focus-visible, .label-editor input:focus-visible { outline: 2px solid #ffdc86; outline-offset: 1px; }
+.heat-edits { display: grid; gap: .8rem; }
+.heat-edit { border: 1px solid #676269; border-radius: .4rem; padding: .75rem; min-width: 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .85rem; }
+.heat-edit legend { font-weight: 750; padding-inline: .3rem; overflow-wrap: anywhere; }
+.heat-edit label + label, .batch-class label + label { margin-top: .5rem; }
+.batch-class { padding: .75rem; background: #141519; border-radius: .4rem; display: flex; gap: .8rem; flex-wrap: wrap; align-items: end; }
+.batch-class > div { flex: 1 1 12rem; }
+.batch-class small { flex-basis: 100%; }
+.label-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.archive-filter, #categoryFilter { margin-bottom: .75rem; }
+@media (max-width: 540px) { .heat-edit { grid-template-columns: 1fr; } }
