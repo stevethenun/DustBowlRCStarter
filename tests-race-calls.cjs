@@ -163,3 +163,14 @@ test("climbing lap-time order is distinct from taking a race position",()=>{
     assert.match(call.label,/C, P3.*lap-time order, 3 to 2/);
     assert.deepEqual(call.cues,["p3","up-0"]);
 });
+
+test("the booth sometimes adds a matching reaction without changing the race event",()=>{
+    const radio=newRadio(()=>0);
+    const alex={name:"Alex",laps:3,totalMs:17000,bestMs:4000,lastMs:4000};
+    const rival={name:"Sam",laps:2,totalMs:15000,bestMs:5200,lastMs:5500};
+    recordLap(radio,[alex,rival],alex,17000,
+        {laps:2,bestMs:6000,lastMs:6200,totalMs:13000,place:1,fastestMs:5200});
+    const call=next(radio,[alex,rival],17150,130000,true,()=>.99);
+    assert.match(call.label,/Alex, P1.*fastest lap.*No notes/);
+    assert.deepEqual(call.cues,["p1","fastest-5","r4"]);
+});

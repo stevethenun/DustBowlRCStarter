@@ -408,7 +408,7 @@
         if (preview?.button === sampleButton) { stopPreview("Preview stopped.");return; }
         if (preview) stopPreview();
         const samples = Object.entries(window.DustBowlChaosLines).flatMap(([event,lines])=>
-            lines.map((line,i)=>({cue:event+"-"+i,line}))).filter(x=>x.cue!==lastSample);
+            lines.map((line,i)=>({cue:event+"-"+i,line,event}))).filter(x=>x.cue!==lastSample);
         const choice = samples[Math.floor(Math.random()*samples.length)];
         lastSample = choice.cue;
         const sample = {cancel:null,timer:null,button:sampleButton};
@@ -419,10 +419,12 @@
         const [unlocked] = await Promise.all([audio?.unlock(),audio?.prepareChaos()]);
         if (preview !== sample || starting || heat) return;
         clearTimeout(sample.timer);
-        sample.cancel = unlocked ? audio.previewChaos(["p1",choice.cue]) : null;
+        const place = choice.event === "down" ? 2 : 1;
+        const reaction = choice.event === "down" || choice.event === "slow" ? 0 : 2;
+        sample.cancel = unlocked ? audio.previewChaos(["p"+place,choice.cue,"r"+reaction]) : null;
         if (!sample.cancel) { stopPreview("Banter audio couldn’t play.");return; }
-        updateText(soundStatus,"Sample, first place: " + choice.line);
-        sample.timer = setTimeout(()=>{ if (preview === sample) stopPreview("Sample complete."); },5100);
+        updateText(soundStatus,"Sample, P" + place + ": " + choice.line + " " + window.DustBowlBoothReactions[reaction]);
+        sample.timer = setTimeout(()=>{ if (preview === sample) stopPreview("Sample complete."); },7400);
     });
     end.addEventListener("click",()=>{
         if (heat?.state === "running" && window.confirm("End this heat and show its current standings as final?")) finish(heat,"finished");

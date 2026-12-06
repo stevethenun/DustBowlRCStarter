@@ -37,11 +37,13 @@
         ...Array.from({length:8}, (_,index) => "j" + index)];
     const slots = Object.fromEntries(slotNames.map((cue,index) => [cue,index]));
     const voiceNames = new Set(["track","rig","droid","action","squeaky"]);
-    const CHAOS_SLOT = 3.5;
+    const CHAOS_SLOT = 4.5;
     const ids = group => group.flatMap(event=>Array.from({length:6},(_,i)=>event+"-"+i));
     const chaosGroups = {
-        "chaos-1":[...Array.from({length:16},(_,i)=>"p"+(i+1)), ...ids(["fastest","personal","up"])],
-        "chaos-2":ids(["down","slow","steady"])
+        "chaos-1":Array.from({length:16},(_,i)=>"p"+(i+1)),
+        "chaos-2":ids(["fastest","personal"]),
+        "chaos-3":ids(["up","down"]),
+        "chaos-4":[...ids(["slow","steady"]), ...Array.from({length:6},(_,i)=>"r"+i)]
     };
     const chaosFiles = new Map(Object.entries(chaosGroups).flatMap(([id,keys])=>keys.map(key=>[key,id])));
     const guestId = "archive-start";
@@ -63,7 +65,7 @@
             context ||= new Audio();
             const edition = id === "action" || id === "squeaky" ? "v4" : "v3";
             const file = await fetch(id === guestId ? "/audio/archive-schwarzenegger-we-can-do-it.mp3" : Object.hasOwn(chaosGroups,id) ?
-                "/audio/race-chaos-booth-" + id.slice(-1) + ".mp3" : "/audio/race-voice-" + id + "-" + edition + ".mp3");
+                "/audio/race-chaos-studio-" + id.slice(-1) + ".mp3" : "/audio/race-voice-" + id + "-" + edition + ".mp3");
             if (!file.ok) throw new Error("Announcer file unavailable.");
             const buffer = await context.decodeAudioData(await file.arrayBuffer());
             buffers.set(id,id === guestId
@@ -195,8 +197,9 @@
         return cues.map(cue=>{
             const length = buffers.get(chaosFiles.get(cue))?.durations.get(cue);
             if (!length) return null;
+            if (/^r\d+$/.test(cue)) time += .18; // A beat before the afterthought.
             const item = [time,cue];
-            time += length + .075;
+            time += length + .095;
             return item;
         });
     }

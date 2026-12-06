@@ -2,6 +2,8 @@
 
 (() => {
     const bank = typeof module !== "undefined" ? require("./chaos-lines.js") : window.DustBowlChaosLines;
+    const reactions = typeof module !== "undefined" ? require("./booth-reactions.js") : window.DustBowlBoothReactions;
+    const reactionFor = {fastest:[2,4],personal:[2,4],up:[2,5],down:[0,1],slow:[0,1],steady:[3,5]};
     const EVENT = {
         fastest:{score:100,ttl:10500}, personal:{score:80,ttl:9000},
         up:{score:66,ttl:6800}, down:{score:57,ttl:6200},
@@ -20,7 +22,7 @@
     const randomBetween = (from,to,rng) => from + (to-from)*rng();
     const newRadio = (rng = Math.random) => ({
         leader:null, leaderSince:0, lastCalledLeader:null, quietUntil:0,
-        sent:new Set(), lastLap:false, jokes:0, lastTarget:null, lastEvent:null,
+        sent:new Set(), lastLap:false, jokes:0, lastTarget:null, lastEvent:null, lastReaction:null,
         nextJoke:randomBetween(13000,19500,rng), events:new Map(),
         lastByTarget:new Map(), usedByEvent:new Map()
     });
@@ -120,9 +122,17 @@
         radio.lastEvent=chosen.event;
         radio.jokes++;
         radio.nextJoke=ran+randomBetween(24500,39500,rng);
-        radio.quietUntil=ran+5600;
-        return {type:"joke",cues:["p"+chosen.place,chosen.event+"-"+ix],
-            label:chosen.name + ", P" + chosen.place + " · " + chosen.reason + ": " + chosen.lines[ix]};
+        const cues = ["p"+chosen.place,chosen.event+"-"+ix];
+        let label = chosen.name + ", P" + chosen.place + " · " + chosen.reason + ": " + chosen.lines[ix];
+        if (reactions?.length && rng() > .64) {
+            const pool = reactionFor[chosen.event].filter(i=>i!==radio.lastReaction);
+            const extra = pool[Math.min(pool.length - 1,Math.floor(rng()*pool.length))];
+            radio.lastReaction = extra;
+            cues.push("r"+extra);
+            label += " " + reactions[extra];
+        }
+        radio.quietUntil=ran+(cues.length > 2 ? 7200 : 5600);
+        return {type:"joke",cues,label};
     }
 
     function next(radio,drivers,ran,duration,banter,rng = Math.random) {
