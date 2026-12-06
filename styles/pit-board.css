@@ -16,4 +16,4 @@
 .pit-board.pit-big .pit-edit,.pit-board.pit-big .mast,.pit-board.pit-big .site-foot,.pit-board.pit-big .splash{display:none}
 .pit-board.pit-big .pit-layout{padding-top:22px;width:min(1440px,calc(100% - 32px))}
 .pit-board.pit-big .pit-value{font-size:clamp(1.7rem,5vw,5rem)}
-@media(max-width:600px){.pit-board .pit-grid,.pit-board .pit-edit-grid{grid-template-columns:1fr}.pit-board .mast nav{flex-wrap:wrap;justify-content:flex-start;gap:4px 12px}.pit-board .pit-result{align-items:flex-start}}
+@media(max-width:600px){.pit-board .pit-grid,.pit-board .pit-edit-grid{grid-template-columns:1fr}.pit-board .pit-result{align-items:flex-start}}

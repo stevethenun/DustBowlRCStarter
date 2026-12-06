@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, unquote, parse_qs
 import club_state
+import clubhouse_nav
 import live_race
 
 ROOT = Path(__file__).resolve().parent
@@ -565,12 +566,15 @@ class Handler(BaseHTTPRequestHandler):
                 return
         if path == "/":
             path = "/index.html"
-        allowed = path in ("/index.html","/raceday.html","/upload.html","/calendar.html","/pit-board.html","/race-control.html","/live.html","/lapmonitor-check.html") or path.startswith(("/styles/","/js/","/images/","/data/results/"))
+        allowed = path in clubhouse_nav.PAGES or path.startswith(("/styles/","/js/","/images/","/data/results/"))
         target = (ROOT / path.lstrip("/")).resolve()
         if not allowed or ROOT not in target.parents or target.suffix.lower() not in MIME or not target.is_file():
             self.reply(404,{"error":"Not found"})
             return
-        self.send_data(200,target.read_bytes(),MIME[target.suffix.lower()])
+        body = target.read_bytes()
+        if path in clubhouse_nav.PAGES:
+            body = body.replace(b"<!-- CLUBHOUSE_HEADER -->", clubhouse_nav.header(path).encode(), 1)
+        self.send_data(200,body,MIME[target.suffix.lower()])
 
     def do_POST(self):
         path = urlsplit(self.path).path
