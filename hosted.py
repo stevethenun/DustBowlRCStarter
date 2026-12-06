@@ -165,12 +165,8 @@ def valid_session(token):
 def login_page(message=""):
     error = '<p class="error" role="alert">' + html.escape(message) + '</p>' if message else ""
     return """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#18130e"><title>Dust Bowl RC | Clubhouse</title>
-<style>
-*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;background:linear-gradient(145deg,rgba(13,12,10,.76),rgba(24,14,8,.94)),url('/images/dustBowlRCBackground.png') center/cover fixed,#17120e;color:#f6f1e9;font:16px system-ui,sans-serif;display:grid;place-items:center;padding:24px}
-.shell{width:min(100%,440px);background:#191612eF;border:1px solid #65503c;border-radius:16px;overflow:hidden;box-shadow:0 20px 70px #0008}.flag{height:12px;background:conic-gradient(#e5e3dc 25%,#292622 0 50%,#e5e3dc 0 75%,#292622 0) 0 0/24px 24px}.content{padding:30px}.brand{font-size:12px;letter-spacing:3px;color:#ffb45b;font-weight:800}.mark{display:inline-block;font-weight:1000;font-style:italic;background:#f59b3b;color:#1a1107;padding:8px 12px;border-radius:5px;margin-bottom:20px;font-size:26px;transform:skew(-7deg)}h1{font-size:clamp(34px,9vw,48px);font-style:italic;line-height:.95;letter-spacing:-2px;margin:10px 0;text-transform:uppercase}h1 span{color:#f5a34a}p{color:#c6b9a9;line-height:1.5}label{display:block;font-size:13px;font-weight:700;margin:18px 0 8px}input{width:100%;padding:14px 12px;background:#100e0c;border:1px solid #6c5845;border-radius:7px;color:#fff;font:inherit}input:focus{outline:2px solid #f5a34a;outline-offset:2px}button{width:100%;margin-top:22px;border:0;border-radius:7px;background:#f5a34a;color:#1a1107;font:800 16px system-ui;padding:15px;cursor:pointer;min-height:50px}button:hover{background:#ffbd77}.error{background:#43241e;border:1px solid #b86950;padding:12px;border-radius:7px;color:#ffe3d9;font-size:14px}.foot{border-top:1px solid #45382b;padding:16px 30px;color:#b7a38c;font-size:11px;letter-spacing:1.2px;text-align:center}
-</style></head><body><main class="shell"><div class="flag"></div><div class="content"><div class="mark">DB / RC</div><div class="brand">DUST BOWL RC CLUB</div><h1>LET'S<br><span>RACE.</span></h1><p>Race results. Lap times. Bragging rights. Sign in to the clubhouse.</p>""" + error + """<form method="post" action="/login"><label for="username">Club username</label><input id="username" name="username" autocomplete="username" value='""" + html.escape(USERNAME, quote=True) + """' required autocapitalize="none" spellcheck="false"><label for="password">Club password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button type="submit">ENTER THE CLUBHOUSE &rarr;</button></form></div><div class="foot">OFF THE PAVEMENT &bull; ON THE THROTTLE</div><div class="flag"></div></main></body></html>"""
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#121315"><title>Clubhouse sign-in | Dust Bowl RC</title><link rel="icon" href="/images/club-flag.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles/trackside.css"></head><body class="login-page"><main class="login-layout"><section class="login-banner"><div><p class="eyebrow"><span></span> DUST BOWL RC CLUB</p><h1>DIRT.<br>DUST. <em>GO.</em></h1><p>Race results. Lap times. Bragging rights.</p></div></section><section class="login-panel"><div class="checker" aria-hidden="true"></div><div class="login-form"><div class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M7 34V7h3v27H7Zm5-26c7-5 12 4 21-1v18c-9 5-14-4-21 1V8Z"/><path fill="#121315" d="M12 8q3-2 6-1v6q-3-1-6 1Zm6 5 6 2v6l-6-2Zm6-4 6 0v6h-6Zm6 12 3-2v6l-3 1Z"/></svg></div><p class="eyebrow">PADDOCK ACCESS</p><h2>Enter the clubhouse</h2><p>Use the club sign-in to get to the race archive.</p>""" + error + """<form method="post" action="/login"><label for="username">Club username</label><input id="username" name="username" autocomplete="username" value='""" + html.escape(USERNAME, quote=True) + """' required autocapitalize="none" spellcheck="false"><label for="password">Club password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="button" type="submit">Sign in <span aria-hidden="true">→</span></button></form></div></section></main></body></html>
+"""
 
 class Handler(BaseHTTPRequestHandler):
     def send_data(self, status, body, mime="application/json; charset=utf-8", extra=None):
@@ -261,12 +257,12 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.show_login()
             return
-        if path == "/images/dustBowlRCBackground.png":
-            image = ROOT / "images/dustBowlRCBackground.png"
-            if image.is_file():
-                self.send_data(200,image.read_bytes(),"image/png")
+        if path in ("/images/dustBowlRCBackground.png", "/images/trackside.webp", "/images/club-flag.svg", "/styles/trackside.css"):
+            asset = ROOT / path[1:]
+            if asset.is_file():
+                self.send_data(200, asset.read_bytes(), MIME[asset.suffix])
             else:
-                self.reply(404,{"error":"Not found"})
+                self.reply(404, {"error": "Not found"})
             return
         if not self.auth():
             return

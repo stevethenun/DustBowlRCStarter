@@ -207,7 +207,7 @@ function renderLeaderboard(standings) {
 
         row.innerHTML = `
             <td>${getPositionText(index + 1)}</td>
-            <td>${escapeHtml(driver.name)}</td>
+            <td><button type="button" class="driver-select">${escapeHtml(driver.name)}</button></td>
             <td>${driver.lapCount}</td>
             <td>${formatTime(driver.bestLap)}</td>
             <td>${formatTime(driver.averageLap)}</td>
@@ -216,7 +216,10 @@ function renderLeaderboard(standings) {
 
         row.addEventListener("click", () => {
             renderSingleDriverLapTimes(driver);
+            leaderboardBody.querySelectorAll(".driver-select[aria-current]").forEach(button => button.removeAttribute("aria-current"));
+            row.querySelector(".driver-select").setAttribute("aria-current", "true");
         });
+        if (index === 0) row.querySelector(".driver-select").setAttribute("aria-current", "true");
 
         leaderboardBody.appendChild(row);
     });
