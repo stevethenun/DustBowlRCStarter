@@ -33,7 +33,8 @@ const lapTimes = document.getElementById("lapTimes");
 async function loadRaceDay() {
     try {
         const fileName = getRaceFileName();
-        const response = await fetch(`data/results/${fileName}`);
+        if (!/^[A-Za-z0-9_-]+\.json$/.test(fileName)) throw new Error("Invalid race file.");
+        const response = await fetch(`data/results/${encodeURIComponent(fileName)}`);
 
         if (!response.ok) {
             throw new Error(`Could not load data/results/${fileName}`);
@@ -83,7 +84,7 @@ function renderRace(index) {
     raceDayDate.innerText = formatDate(race.date);
 
     raceDescription.innerText =
-        `${race.duration || "--"} ${race.durationType || "laps"} race • ${standings.length} drivers`;
+        `${race.duration || "--"} ${race.durationType || "laps"} race â€¢ ${standings.length} drivers`;
 
     raceLength.innerText =
         `${race.duration || "--"} ${race.durationType || ""}`;
@@ -245,7 +246,7 @@ function renderSingleDriverLapTimes(driver) {
                     <td>${lap.lapNumber - 1}</td>
                     <td>${formatTime(lap.lapTime)}</td>
                     <td>${formatTime(lap.endTimestamp)}</td>
-                    <td>${lap.kind || ""}</td>
+                    <td>${escapeHtml(lap.kind || "")}</td>
                 </tr>
             `;
         })
