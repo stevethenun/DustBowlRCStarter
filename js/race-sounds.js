@@ -29,6 +29,7 @@
             finish: [[392,0,.12],[349,.15,.14],[196,.32,.30,100]]
         }
     };
+    const ghostTone = {wave:"sine",level:.13,ghost:[[460,0,.29,180]]};
     const preview = [[0,"three"],[1,"two"],[2,"one"],[3,"go"],[4.25,"ten"],[6,"finish"]];
     // The MP3s are original synthesized calls, packed in 2.5-second slots.
     const SLOT_SECONDS = 2.5;
@@ -132,7 +133,7 @@
     function schedule(packId, timeline, voiceId, {live = false, voiceOnly = false, guest = false, chaos = false, onComplete} = {}) {
         if (context?.state !== "running") return null;
         const announcer = buffers.get(voiceId);
-        const pack = voiceOnly ? null : packs[packId] || (!announcer ? packs.stock : null);
+        const pack = packId==="ghost" ? ghostTone : voiceOnly ? null : packs[packId] || (!announcer ? packs.stock : null);
         const now = context.currentTime;
         const bus = context.createGain();
         const sources = [];
@@ -165,7 +166,7 @@
                         sourceEnded();
                     };
                 }
-                const tone = cue === "ten" || cue === "thirty" || cue === "sixty" ? "warning" :
+                const tone = cue === "ten" || cue === "thirty" || cue === "sixty" || cue === "lastlap" ? "warning" :
                     cue === "three" || cue === "two" || cue === "one" ? "tick" : cue;
                 for (const [hz,offset,length,glide] of pack?.[tone] || []) {
                     const start = now + when + offset;
@@ -219,6 +220,15 @@
         stopVoice,
         prepareGuest: () => prepare(guestId),
         prepareChaos: () => Promise.all(Object.keys(chaosGroups).map(prepare)),
+        ghostPass() {
+            if (context?.state !== "running" || criticalCue || currentVoice || currentChatter) return false;
+            let cancel;
+            cancel = schedule("ghost",[[0,"ghost"]],null,{onComplete:()=>{
+                if (currentChatter===cancel) currentChatter=null;
+            }});
+            currentChatter=cancel;
+            return !!cancel;
+        },
         callChaos(cues) {
             if (context?.state !== "running" || criticalCue || currentVoice || currentChatter) return false;
             const timeline = chaosTimeline(cues);

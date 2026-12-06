@@ -69,6 +69,31 @@ class LiveRaceTests(unittest.TestCase):
         self.request(self.snapshot(claim),status=409)
         self.assertNotEqual(self.claim()["race"]["id"],claim["race"]["id"])
 
+    def test_lap_limit_and_finish_window_publish(self):
+        claim = self.request({"action":"claim","title":"Five laps","mode":"manual","session":"race",
+                              "durationMs":30_000,"lapTarget":5,"graceMs":7_000})
+        self.assertEqual(claim["race"]["remainingMs"], 0)
+        update = self.snapshot(claim)
+        update["snapshot"].update(stage="grace",elapsedMs=52_000,remainingMs=0)
+        racer = update["snapshot"]["standings"][0]
+        racer.update(totalMs=51_000,done=True)
+        race = self.request(update)["race"]
+        self.assertEqual(race["lapTarget"], 5)
+        self.assertEqual(race["stage"], "grace")
+        self.assertTrue(next(d for d in race["standings"] if d["name"]=="Moe")["done"])
+
+    def test_staggered_practice_can_exceed_initial_clock(self):
+        claim = self.request({"action":"claim","title":"Fast lap","mode":"manual","session":"practice",
+                              "durationMs":30_000,"graceMs":5_000})
+        self.assertEqual(claim["race"]["stage"], "ready")
+        update = self.snapshot(claim)
+        update["snapshot"].update(stage="track",elapsedMs=41_000,remainingMs=0,standings=[
+            {"name":"A","laps":3,"bestMs":9000,"lastMs":10000,"totalMs":30000,"done":True},
+            {"name":"B","laps":2,"bestMs":7200,"lastMs":8100,"totalMs":15300,"done":False},
+        ])
+        race=self.request(update)["race"]
+        self.assertEqual([d["name"] for d in race["standings"]], ["B","A"])
+
     def test_lost_connection_is_not_a_running_heat(self):
         claim = self.claim()
         with patch.object(live_race, "CONTROL_TIME", live_race.CONTROL_TIME - 46):

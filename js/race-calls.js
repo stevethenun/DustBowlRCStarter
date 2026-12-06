@@ -34,12 +34,12 @@
         window.set(event,{event,name:driver.name,stamp,reason,...extras});
     }
 
-    function recordLap(radio,drivers,driver,stamp,prior) {
+    function recordLap(radio,drivers,driver,stamp,prior,rank = order) {
         // Runs after a lap has been scored; the old data is captured by the
         // controller before incrementing or changing the order for this crossing.
         if (!prior || !driver || !validTime(driver.lastMs) || !Number.isFinite(stamp) ||
             !Number.isInteger(prior.laps) || prior.laps < 1 || driver.laps !== prior.laps + 1) return;
-        const sorted = order(drivers);
+        const sorted = rank(drivers);
         const place = sorted.findIndex(row=>row.name===driver.name) + 1;
         if (!place) return;
         const active = sorted.filter(row=>row.laps > 0).length;
@@ -135,7 +135,7 @@
         return {type:"joke",cues,label};
     }
 
-    function next(radio,drivers,ran,duration,banter,rng = Math.random) {
+    function next(radio,drivers,ran,duration,banter,rng = Math.random, options = {}) {
         const left = duration - ran;
         if (left <= 0) return null;
         // Consume older thresholds if a background tab jumped past them. Don't fire
@@ -147,7 +147,7 @@
                 warning ??= {type:"warning",cues:[cue],label};
             }
         }
-        const sorted = order(drivers);
+        const sorted = (options.order ?? order)(drivers);
         const leader = sorted[0]?.laps > 0 ? sorted[0] : null;
         if (leader && leader.name !== radio.leader) {
             radio.leader = leader.name;
@@ -159,21 +159,27 @@
             reserve(2300);
             return warning;
         }
+        const lapLeader = [...drivers].sort((a,b)=>b.laps-a.laps || a.totalMs-b.totalMs)[0];
+        if (!radio.lastLap && options.lapTarget > 1 && lapLeader?.laps === options.lapTarget-1) {
+            radio.lastLap = true;
+            reserve(3300);
+            return {type:"lastlap",cues:["lastlap"],label:"Final lap for " + lapLeader.name};
+        }
         const warningSoon = warnings.some(([limit,minimum,cue])=>
             duration > minimum && !radio.sent.has(cue) && left > limit && left-limit < 4200);
         if (ran < 1500 || ran < radio.quietUntil || left <= 3900 || warningSoon) return null;
 
         // A timed race has no fixed last lap. Only estimate on the leader's
         // crossing using the median of three recent lap times, not a fixed guess.
-        if (!radio.lastLap && leader?.recent?.length === 3 && ran - leader.totalMs <= 3500) {
+        if (!radio.lastLap && leader?.recent?.length === 3 && ran - (leader.lastCross ?? leader.totalMs) <= 3500) {
             const median = [...leader.recent].sort((a,b)=>a-b)[1];
-            if (duration - leader.totalMs <= median * .9) {
+            if (duration - (leader.lastCross ?? leader.totalMs) <= median * .9) {
                 radio.lastLap = true;
                 reserve(3300);
                 return {type:"lastlap",cues:["lastlap"],label:"Likely final lap for " + leader.name};
             }
         }
-        if (leader && leader.name !== radio.lastCalledLeader && ran-radio.leaderSince >= 750) {
+        if (options.leaderCalls !== false && leader && leader.name !== radio.lastCalledLeader && ran-radio.leaderSince >= 750) {
             radio.lastCalledLeader = leader.name;
             reserve(5100);
             return {type:"lead",cues:["lead"],label:"New leader: " + leader.name};

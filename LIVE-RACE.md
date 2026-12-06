@@ -3,11 +3,59 @@
 ## Run a practice heat
 On an Android phone or tablet, sign in to the club in Chrome (or open the installed Dust Bowl RC shortcut). Open **Live**, then **Race Console**. Use the audio check before the heat and keep the controller open and in the foreground. A device's mute and speaker settings still apply.
 
-Enter the heat name, class, duration and drivers. Use **Manual practice** to tap a driver’s lap button at each completed lap, or **Demo** to generate practice data. The controller runs the starting countdown and finish signal locally, even if its network connection drops after starting. Manual lap timing is only as accurate as the person tapping it.
+Enter the heat name, class and drivers. **Manual** means an operator taps the
+crossing buttons. **Demo** creates simulated passes. Time heats or race to a
+lap count. Expand **Timing setup, pace & ghost** for the countdown, last-lap
+grace, minimum lap, track length, speed units, pace targets and setup notes.
+
+- **Race:** everyone's clock starts at GO. Tap only completed laps, not the launch crossing.
+- **Qualifying:** the heat starts at GO; each driver starts timing on their first pass.
+  Watch the shared time limit, then count the next crossing within the grace period.
+- **Practice:** the heat stays Ready until the first pass. Each driver's first pass
+  starts their own clock. Practice standings use fastest lap, not most laps.
+- **Lap target:** reaching the target opens the checkered window. Drivers who are
+  still running get one final crossing within the grace period. Neither the ghost
+  nor a pace forecast ever changes the actual results.
+
+Expand **Lap details & pit timer** under a driver for their splits, elapsed time,
+best three consecutive laps, fastest five/ten averages, consistency and standard
+deviation, estimated finish, average speed (if track length is set) and a stopwatch
+for pit stops. The consistency percent is 100 × (1 − lap standard deviation ÷ mean),
+floored at zero. The estimated finish uses the last three laps or fewer until
+three exist; a target forecast is calculated separately using the selected target.
+Enable **Spoken timing calls** for times and driver names, best laps with an
+optional threshold, lead changes, periodic top-three standings, or the gap to
+a target/ghost. Dynamic speech needs an available browser voice on the device.
+
+The console keeps up to 24 finished heats in this browser's **Session history**.
+Search by name, class, driver, track or notes; expand a heat to see splits, reuse its
+setup, or save a CSV/JSON copy. History is device-local; clearing browser data
+removes it, and these files do not enter the official archive. Turn off **Share
+this heat** to run locally without claiming the board. If a live connection drops
+after a start, the on-screen clock and lap buttons keep working.
+
+For a **ghost**, choose a driver from matching local history or load a LapMonitor
+or Dust Bowl JSON export. Import is local to your device. The console shows the
+time difference at the same completed lap, with a distinct ghost-pass tone against
+the heat clock. Use **Pacemaker** to speak that gap (or the target-pace gap if no
+matched ghost split exists). Playback is for practice and doesn't enter standings.
+A vendor file uses the same launch-pass exclusion as the club archive.
 
 On an iPhone or any other phone, sign in and open **Live Standings**. It refreshes automatically while open. The iPhone does not need Bluetooth or a separate app. Both devices need internet access for the updates to reach spectators. Audio only runs on the controller.
 
 Only one controller can publish at a time. If its updates stop for about 45 seconds, the viewer shows an interrupted heat. A restarted server can lose a live heat. The live board is temporary and never modifies or publishes official results; continue to upload LapMonitor JSON separately.
+
+## What matches LapMonitor
+
+Based on the [official Android settings guide](https://lapmonitor.com/store/en/content/21-lapmonitor-android-guide-application)
+and the [iOS release notes](https://apps.apple.com/us/app/lapmonitor/id1210499975).
+The console implements analogous race, qualifying and practice timing,
+time/lap limits, finish grace, ranking and split analysis, pace/ghost aids, local
+searchable history, exports, shareable club-only live standings, and sound controls.
+It's not a copy of the vendor UI or an identical scoring engine. The vendor's native
+Bluetooth lap capture, automatic transponder-based driver identification, hardware
+status and official scoring still require the vendor app. Club audio and private
+live standings continue to use Dust Bowl's existing implementation.
 
 ## Bluetooth check
 Open **Bluetooth check** on the Android controller and use the browser's chooser with your own timer nearby. This checks whether Chrome can find or connect to the device. It does not read laps or change the timer. The BLE lap-message format and behavior have not been verified on this club's hardware, so automatic Bluetooth laps are not available yet. Keep the official app for scored races. The [Windows LapGw practice probe](tools/lapgw/README.md) is a separate way to validate device output.

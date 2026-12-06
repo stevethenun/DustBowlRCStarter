@@ -49,3 +49,13 @@ label.control-option { display: flex; align-items: center; gap: 9px; margin-bloc
 #control-archive-status:empty { display: none; }
 
 #control-sample-banter { min-height: 44px; margin-top: 8px; }
+.timing-options { margin-block: 12px; }
+.timing-options summary { color: var(--amber); cursor: pointer; padding: 8px 0; font-weight: 800; }
+.timing-options[open] summary { margin-bottom: 8px; }
+.timing-detail { margin-block: .5rem; }
+.timing-detail summary { cursor: pointer; color: var(--amber); padding: .35rem 0; }
+.timing-detail p { margin-block: .4rem; }
+.timing-splits { max-height: 11rem; overflow: auto; padding-left: 1.8rem; font-variant-numeric: tabular-nums; }
+.timing-entry { border-top: 1px solid var(--line); margin-top: .65rem; padding-block: .5rem; overflow-wrap: anywhere; }
+.timing-entry .quiet { min-height: 44px; }
+.control-layout [hidden] { display: none !important; }

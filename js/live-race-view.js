@@ -45,10 +45,15 @@
         const isActive = activeStates.has(current.state);
         const stale = isActive && ageAtFetch + sinceFetch > STALE_MS;
         const now = current.state === "running" && !stale && !problem ? sinceFetch + ageAtFetch : 0;
-        const elapsed = Math.min(current.durationMs, current.elapsedMs + now);
+        const lapTarget = current.lapTarget || 0;
+        const finishWindow = current.stage === "grace" || (!lapTarget && current.state === "running" && current.remainingMs === 0 && current.session !== "practice");
+        const cap = 64800000;
+        const elapsed = Math.min(cap, current.elapsedMs + now);
         const left = Math.max(0, current.remainingMs - now);
-        write(get("lv-clock-label"), current.state === "countdown" ? "Race duration" : isActive ? "Time left" : "Unused time");
-        write(get("lv-clock"), clockText(left));
+        const lapsLeft = Math.max(0,lapTarget-Math.max(0,...current.standings.map(d=>d.laps)));
+        write(get("lv-clock-label"), finishWindow && isActive ? "Finish window" : lapTarget ? "Laps to target" :
+            current.state === "countdown" ? "Session duration" : isActive ? (current.session==="practice"?"First driver’s clock":"Time left") : "Unused time");
+        write(get("lv-clock"), finishWindow && isActive ? "FLAG" : lapTarget ? String(lapsLeft) : clockText(left));
         write(get("lv-elapsed"), "Elapsed " + clockText(elapsed, false));
         if (problem) badge(problem === "offline" ? "Offline • last update shown" : "Feed unavailable • last update shown", "warn");
         else if (stale) badge("Controller paused • last update shown", "warn");
@@ -64,7 +69,7 @@
         const fragment = document.createDocumentFragment();
         collection.forEach((driver, index) => {
             const tr = document.createElement("tr");
-            for (const [value, cls] of [[index + 1,""],[driver.name,""],[driver.laps,"lv-laps"],[lapText(driver.lastMs),"lv-time"],[lapText(driver.bestMs),"lv-time"]]) {
+            for (const [value, cls] of [[index + 1,""],[driver.name + (driver.done ? " ✓" : ""),""],[driver.laps,"lv-laps"],[lapText(driver.lastMs),"lv-time"],[lapText(driver.bestMs),"lv-time"]]) {
                 const td = document.createElement("td");
                 td.textContent = value;
                 if (cls) td.className = cls;
@@ -84,9 +89,11 @@
         wait.hidden = true;
         session.hidden = false;
         write(get("lv-title"), race.title);
-        write(get("lv-phase"), states[race.state]);
+        write(get("lv-phase"), race.state === "countdown" && race.stage === "ready" ? "Ready • waiting for first pass" :
+            race.state === "running" && race.stage === "grace" ? "Checkered • final crossings" : states[race.state]);
         write(get("lv-category"), race.category || "Open practice");
-        write(get("lv-mode"), race.mode === "demo" ? "DEMO • simulated laps" : "MANUAL TIMING • unofficial");
+        write(get("lv-mode"), (race.mode === "demo" ? "DEMO • simulated laps" : "MANUAL TIMING • unofficial") +
+            " · " + ({race:"Race",qualifying:"Qualifying",practice:"Practice · fastest lap"}[race.session] || "Race"));
         const stamp = new Date(race.updatedAt);
         write(get("lv-fresh"), Number.isNaN(+stamp) ? "Latest controller snapshot" : "Last controller update: " + localClock.format(stamp));
         drawRows(Array.isArray(race.standings) ? race.standings : []);

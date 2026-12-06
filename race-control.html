@@ -15,6 +15,8 @@
   <script src="/js/chaos-lines.js" defer></script>
   <script src="/js/booth-reactions.js" defer></script>
   <script src="/js/race-calls.js" defer></script>
+  <script src="/js/timing-engine.js" defer></script>
+  <script src="/js/timing-history.js" defer></script>
   <script src="/js/live-race-control.js" defer></script>
   <script src="/js/pit-radio-archive.js" defer></script>
 </head>
@@ -34,7 +36,7 @@
       <section class="panel control-notice" aria-label="How live timing works">
         <div>
           <p class="eyebrow">TRACKSIDE TIMING</p>
-          <p><strong>Manual and demo timing only.</strong> This console does not read LapMonitor crossings or save official race results. Keep the LapMonitor app for official scoring.</p>
+          <p><strong>Manual and demo timing only.</strong> This console saves unofficial heats on this device. It does not read LapMonitor crossings or alter the official archive. Keep the LapMonitor app for official scoring.</p>
         </div>
         <div class="control-links">
           <a class="button outline" href="/live.html">View on another phone</a>
@@ -52,7 +54,14 @@
               <label>Race or heat name<input name="title" maxlength="100" required placeholder="e.g. Brushed A-Main"></label>
               <label>Class (optional)<input name="category" list="control-classes" maxlength="48" placeholder="e.g. 2WD Brushed"></label>
               <datalist id="control-classes"><option value="2WD Brushed"></option><option value="Open"></option></datalist>
-              <label>Duration in seconds<input name="duration" inputmode="numeric" type="number" min="30" max="1800" step="1" value="300" required></label>
+              <label>Session type<select name="session">
+                <option value="race">Race · clock starts at GO</option>
+                <option value="qualifying">Qualifying · each driver's first crossing starts their clock</option>
+                <option value="practice">Practice · first crossing opens the session</option>
+              </select></label>
+              <label>Finish by<select name="finishBy"><option value="time">Time</option><option value="laps">Lap count</option></select></label>
+              <label id="timing-duration">Duration in seconds<input name="duration" inputmode="numeric" type="number" min="30" max="64800" step="1" value="300" required></label>
+              <label id="timing-laps" hidden>Target laps<input name="lapTarget" type="number" inputmode="numeric" min="1" max="1000" value="10"></label>
               <label>Timing mode
                 <select name="mode">
                   <option value="manual">Manual: tap to count each lap</option>
@@ -63,8 +72,28 @@
             <label>Drivers (1–16, one per line)
               <textarea name="drivers" rows="4" maxlength="1312" required placeholder="Enter the names the pits should see"></textarea>
             </label>
+            <label class="control-option"><input type="checkbox" name="shareLive" checked> Share this heat to signed-in Live Standings</label>
+            <details class="timing-options">
+              <summary>Timing setup, pace &amp; ghost</summary>
+              <div class="control-fields">
+                <label>Start countdown (seconds)<input name="countdown" type="number" min="3" max="120" value="3"></label>
+                <label>Last-lap grace (seconds)<input name="grace" type="number" min="0" max="300" value="20"></label>
+                <label>Minimum lap (seconds)<input name="minLap" type="number" min="1" max="300" step=".1" value="1"></label>
+                <label>Track length (meters)<input name="trackLength" type="number" min=".1" max="10000" step=".1" placeholder="Optional"></label>
+                <label>Speed units<select name="units"><option value="mph">mph</option><option value="kmh">km/h</option></select></label>
+                <label>Target lap (seconds)<input name="target" type="number" min=".1" max="3600" step=".1" placeholder="Optional"></label>
+                <label>Only announce best laps at or below (seconds)<input name="threshold" type="number" min=".1" max="3600" step=".1" placeholder="Optional"></label>
+                <label>Ghost driver<select name="ghost"><option value="">No ghost</option></select></label>
+                <label>Track name<input name="track" maxlength="80" placeholder="Optional"></label>
+                <label>Setup / track notes<input name="notes" maxlength="300" placeholder="Tires, gearing, surface…"></label>
+              </div>
+              <label>Load a ghost from LapMonitor or Dust Bowl JSON<input type="file" id="timing-ghost-file" accept=".json,application/json"></label>
+              <p class="status" id="timing-ghost-status" role="status"></p>
+              <p class="control-help">After the time or lap target, a driver can count one final crossing during grace. Practice gives each driver their own timed window after their first crossing. Ghosts come from matching saved heats or a JSON file, with a distinct pass sound. They don't affect scoring.</p>
+            </details>
             <section class="control-sound" aria-labelledby="control-sound-title">
               <p class="eyebrow" id="control-sound-title">PIT RADIO / SOUND PACK</p>
+              <label class="control-option"><input type="checkbox" name="soundEnabled" checked> Enable all race sounds</label>
               <div class="control-sound-row">
                 <label for="control-sound-pack" class="control-visually-hidden">Race sound pack</label>
                 <select id="control-sound-pack" name="soundPack" aria-describedby="control-sound-note">
@@ -86,6 +115,16 @@
                 <option value="squeaky">Squeaky McThrottle</option>
                 <option value="off">Off (sound effects only)</option>
               </select>
+              <details class="timing-options">
+                <summary>Spoken timing calls</summary>
+                <label class="control-option"><input type="checkbox" name="speakLaps"> Speak each lap time</label>
+                <label class="control-option"><input type="checkbox" name="speakName" checked> Include the driver's name</label>
+                <label class="control-option"><input type="checkbox" name="speakLead" checked> Call lead changes</label>
+                <label class="control-option"><input type="checkbox" name="speakBest"> Call new best laps</label>
+                <label class="control-option"><input type="checkbox" name="pacemaker"> Speak target or ghost gap instead of lap time</label>
+                <label>Read standings every (seconds, 0 = off)<input name="rankInterval" type="number" min="0" max="600" value="0"></label>
+                <p class="control-help">Times, gaps and names use your device's local voice when available. Countdown, warnings and Chaos Booth keep their recorded voices.</p>
+              </details>
               <label class="control-option"><input type="checkbox" name="banter" checked> Pit-lane banter <small>(jokes based on lap times and standings)</small></label>
               <button class="quiet" type="button" id="control-sample-banter">Sample banter</button>
               <p class="control-help">Any racer can get roasted, even the leader. The Chaos Booth says their position; the console shows their name. Race calls come first.</p>
@@ -113,6 +152,12 @@
         </form>
       </section>
 
+      <details class="panel timing-options" id="timing-history">
+        <summary>Session history · on this device</summary>
+        <label>Search by heat, class, driver, track or notes<input type="search" id="timing-search"></label>
+        <div id="timing-history-list"></div>
+      </details>
+
       <section class="panel control-race" aria-labelledby="control-race-name" id="control-race" hidden>
         <div class="control-race-header">
           <div><p class="eyebrow" id="control-mode-label">TRACKSIDE</p><h2 id="control-race-name" tabindex="-1"></h2><p id="control-category"></p></div>
@@ -129,7 +174,10 @@
         <p class="control-radio status" id="control-radio"><span class="control-radio-label" aria-hidden="true">PIT RADIO</span> <span id="control-radio-call" role="status">Waiting for the start</span></p>
         <p class="control-help" id="control-instructions"></p>
         <div class="control-drivers" id="control-driver-cards" aria-label="Driver laps"></div>
+        <p class="status" id="timing-save" role="status"></p>
         <div class="control-actions">
+          <button class="quiet" type="button" id="timing-csv" hidden>Download CSV</button>
+          <button class="quiet" type="button" id="timing-json" hidden>Download JSON</button>
           <button class="button outline" type="button" id="control-end" hidden>End heat</button>
           <button class="quiet" type="button" id="control-abort" hidden>Cancel heat</button>
           <button class="button" type="button" id="control-reset" hidden>Set up another heat</button>

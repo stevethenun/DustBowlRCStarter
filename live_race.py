@@ -6,7 +6,7 @@ import threading
 import time
 import unicodedata
 
-MAX_DURATION = 30 * 60 * 1000
+MAX_DURATION = 18 * 60 * 60 * 1000
 MIN_DURATION = 30 * 1000
 LEASE_MS = 45_000
 RETENTION_MS = 4 * 60 * 60 * 1000
@@ -74,6 +74,11 @@ def handle(body):
         if mode not in ("manual", "demo"):
             raise ValueError("Choose manual timing or a demo.")
         duration = integer(body.get("durationMs"), MIN_DURATION, MAX_DURATION, "race duration")
+        session = body.get("session", "race")
+        if session not in ("race", "qualifying", "practice"):
+            raise ValueError("Choose a race, practice, or qualifying session.")
+        lap_target = integer(body.get("lapTarget", 0), 0, 1000, "lap target")
+        grace = integer(body.get("graceMs", 0), 0, 300_000, "last-lap grace")
         with LOCK:
             stamp = now_ms()
             expire_locked(stamp)
@@ -82,7 +87,9 @@ def handle(body):
             CONTROL = secrets.token_urlsafe(32)
             CONTROL_TIME = time.monotonic()
             STATE = {"id":secrets.token_hex(12),"title":title,"category":category,"mode":mode,
-                     "durationMs":duration,"state":"countdown","elapsedMs":0,"remainingMs":duration,
+                     "durationMs":duration,"session":session,"lapTarget":lap_target,"graceMs":grace,
+                     "stage":"ready" if session == "practice" else "grid",
+                     "state":"countdown","elapsedMs":0,"remainingMs":0 if lap_target else duration,
                      "updatedAt":stamp,"standings":[]}
             return {"race":copy.deepcopy(STATE), "token":CONTROL, "serverNow":stamp}
     if action != "publish":
@@ -100,25 +107,30 @@ def handle(body):
         state = update.get("state")
         if not isinstance(state, str) or state not in TRANSITIONS.get(STATE["state"], set()):
             raise LiveConflict("The scoreboard cannot move back to that race stage.")
-        elapsed = integer(update.get("elapsedMs"), STATE["elapsedMs"], duration, "elapsed time")
+        session, lap_target = STATE["session"], STATE["lapTarget"]
+        cap = MAX_DURATION if lap_target else min(MAX_DURATION, duration * (2 if session == "practice" else 1) + STATE["graceMs"])
+        elapsed = integer(update.get("elapsedMs"), STATE["elapsedMs"], cap, "elapsed time")
         remaining = integer(update.get("remainingMs"), 0, duration, "remaining time")
-        if remaining != duration - elapsed or (state == "countdown" and elapsed):
+        if remaining != (0 if lap_target else max(0,duration - elapsed)) or (state == "countdown" and elapsed):
             raise ValueError("The race clocks do not agree.")
-        standings = normalize_standings(update.get("standings"), duration, elapsed)
+        stage = update.get("stage", STATE["stage"] if state == "countdown" else "track")
+        if stage not in (("ready", "grid") if state == "countdown" else ("track", "grace")):
+            raise ValueError("Invalid race stage.")
+        standings = normalize_standings(update.get("standings"), cap, elapsed, session)
         if state == "countdown" and any(row["laps"] for row in standings):
             raise ValueError("Laps cannot be counted during the countdown.")
         previous = {row["name"].casefold():row for row in STATE["standings"]}
         if previous and (set(previous) != {row["name"].casefold() for row in standings}):
             raise ValueError("Keep the same driver list after timing starts.")
         STATE = {**STATE, "state":state,"elapsedMs":elapsed,"remainingMs":remaining,
-                 "updatedAt":stamp,"standings":standings}
+                 "updatedAt":stamp,"standings":standings,"stage":stage}
         CONTROL_TIME = time.monotonic()
         if state in TERMINAL:
             CONTROL = None
         return {"race":copy.deepcopy(STATE), "serverNow":stamp}
 
 
-def normalize_standings(rows, duration, elapsed):
+def normalize_standings(rows, duration, elapsed, session="race"):
     if not isinstance(rows, list) or len(rows) > 16:
         raise ValueError("A heat can have up to 16 drivers.")
     results = []
@@ -142,5 +154,10 @@ def normalize_standings(rows, duration, elapsed):
                 raise ValueError("A lap cannot be longer than the driver’s total time.")
         elif last is not None or best is not None or total:
             raise ValueError("A driver with no laps should not have a lap time.")
-        results.append({"name":name,"laps":laps,"bestMs":best,"lastMs":last,"totalMs":total})
-    return sorted(results, key=lambda row: (-row["laps"], row["totalMs"], row["name"].casefold()))
+        done = row.get("done", False)
+        if type(done) is not bool or (done and not laps):
+            raise ValueError("Invalid finish status.")
+        results.append({"name":name,"laps":laps,"bestMs":best,"lastMs":last,"totalMs":total,"done":done})
+    if session == "practice":
+        return sorted(results, key=lambda row: (row["bestMs"] or float("inf"), -row["laps"], row["totalMs"]))
+    return sorted(results, key=lambda row: (-row["laps"], row["totalMs"]))
