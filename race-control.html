@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121315">
+  <title>Race Console | Dust Bowl RC</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/images/dust-bowl-icon-favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/dust-bowl-icon-apple-touch.png">
+  <link rel="manifest" href="/race-app.json">
+  <link rel="stylesheet" href="/styles/trackside.css">
+  <link rel="stylesheet" href="/styles/live-race-control.css">
+  <script src="/js/race-app.js" defer></script>
+  <script src="/js/live-race-control.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="site-width mast-inner">
+      <a href="/" class="brand" aria-label="Dust Bowl RC home">
+        <img class="club-brand-mark" src="/images/dust-bowl-club-mark.webp" width="180" height="153" alt="">
+        <span><strong>DUST BOWL <em>RC</em></strong><small>THE CLUBHOUSE</small></span>
+      </a>
+      <nav aria-label="Clubhouse">
+        <a href="/pit-board.html">Pit board</a><a href="/live.html">Live standings</a>
+        <a href="/race-control.html" aria-current="page">Race console</a>
+        <form method="post" action="/logout"><button class="quiet" type="submit">Sign out</button></form>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="splash compact">
+      <div class="site-width splash-inner"><div class="splash-copy">
+        <p class="eyebrow"><span aria-hidden="true"></span> TRACKSIDE / RACE CONSOLE</p>
+        <h1>Race <em>Console</em></h1>
+        <p class="splash-sub">Start the clock, call the race, and let the pits watch the standings.</p>
+      </div></div>
+      <div class="checker" aria-hidden="true"></div>
+    </section>
+    <div class="site-width content control-layout">
+      <section class="panel control-notice" aria-label="How live timing works">
+        <div>
+          <p class="eyebrow">TRACKSIDE TIMING</p>
+          <p><strong>Manual and demo timing only.</strong> This console does not read LapMonitor crossings or save official race results. Keep the LapMonitor app for official scoring.</p>
+        </div>
+        <div class="control-links">
+          <a class="button outline" href="/live.html">View on another phone</a>
+          <a class="button outline" href="/lapmonitor-check.html">Bluetooth check</a>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="settings-title" id="race-setup">
+        <p class="eyebrow">01 / BUILD A HEAT</p>
+        <h2 id="settings-title">On the grid</h2>
+        <form id="control-form">
+          <fieldset>
+            <legend class="control-visually-hidden">Race settings</legend>
+            <div class="control-fields">
+              <label>Race or heat name<input name="title" maxlength="100" required placeholder="e.g. Brushed A-Main"></label>
+              <label>Class (optional)<input name="category" list="control-classes" maxlength="48" placeholder="e.g. 2WD Brushed"></label>
+              <datalist id="control-classes"><option value="2WD Brushed"></option><option value="Open"></option></datalist>
+              <label>Duration in seconds<input name="duration" inputmode="numeric" type="number" min="30" max="1800" step="1" value="300" required></label>
+              <label>Timing mode
+                <select name="mode">
+                  <option value="manual">Manual: tap to count each lap</option>
+                  <option value="demo">Demo: simulated laps</option>
+                </select>
+              </label>
+            </div>
+            <label>Drivers (1–16, one per line)
+              <textarea name="drivers" rows="4" maxlength="1312" required placeholder="Enter the names the pits should see"></textarea>
+            </label>
+            <label class="control-option"><input name="voice" type="checkbox" checked> Speak countdown and race warnings</label>
+            <p class="control-help">Keep this screen open and in the foreground for the best audio. One phone controls the heat; others can watch <a href="/live.html">Live standings</a>.</p>
+            <div class="control-actions">
+              <button class="button" type="submit" id="control-start">Start race</button>
+              <button class="button outline" type="button" id="control-test-sound">Test sound</button>
+            </div>
+          </fieldset>
+          <p class="status" id="control-setup-status" role="status"></p>
+        </form>
+      </section>
+
+      <section class="panel control-race" aria-labelledby="control-race-name" id="control-race" hidden>
+        <div class="control-race-header">
+          <div><p class="eyebrow" id="control-mode-label">TRACKSIDE</p><h2 id="control-race-name" tabindex="-1"></h2><p id="control-category"></p></div>
+          <p class="control-phase" id="control-phase" role="status"></p>
+        </div>
+        <div class="control-clocks">
+          <div><p id="control-clock-label">Time left</p><strong id="control-remaining" role="timer">00:00</strong></div>
+          <div><p>Elapsed</p><strong id="control-elapsed" role="timer">00:00</strong></div>
+        </div>
+        <div class="control-feed">
+          <p class="status" id="control-sync" role="status"></p>
+          <button type="button" class="quiet" id="control-retry" hidden>Retry sync</button>
+        </div>
+        <p class="control-help" id="control-instructions"></p>
+        <div class="control-drivers" id="control-driver-cards" aria-label="Driver laps"></div>
+        <div class="control-actions">
+          <button class="button outline" type="button" id="control-end" hidden>End heat</button>
+          <button class="quiet" type="button" id="control-abort" hidden>Cancel heat</button>
+          <button class="button" type="button" id="control-reset" hidden>Set up another heat</button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="site-width site-foot"><span>DUST BOWL RC CLUB</span><span>OFF THE PAVEMENT. ON THE THROTTLE.</span></footer>
+</body>
+</html>

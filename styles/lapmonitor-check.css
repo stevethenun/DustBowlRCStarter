@@ -1,0 +1,21 @@
+.bluetooth-check .check-panel > p + p { margin-top: .65rem; }
+.bluetooth-check .check-readout {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid #69593a;
+  border-inline-start: .25rem solid #ffdc86;
+  border-radius: .5rem;
+  background: #171719;
+}
+.bluetooth-check .check-readout h3 { font-size: 1.15rem; margin-bottom: .3rem; }
+.bluetooth-check .check-readout[data-state="good"] { border-inline-start-color: #84d69d; }
+.bluetooth-check .check-readout[data-state="warn"] { border-inline-start-color: #f19b78; }
+.bluetooth-check .check-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.bluetooth-check .check-help { margin-top: .85rem; font-size: .86rem; }
+.bluetooth-check .check-guide { padding-inline-start: 1.25rem; color: #d5cec2; }
+.bluetooth-check .check-guide li + li { margin-top: .5rem; }
+.bluetooth-check .check-guide strong { color: #fff1d4; }
+@media (max-width: 480px) {
+  .bluetooth-check .check-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .bluetooth-check .check-actions .button { width: 100%; }
+}

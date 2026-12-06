@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121315">
+  <title>Live Standings | Dust Bowl RC</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/images/dust-bowl-icon-favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/dust-bowl-icon-apple-touch.png">
+  <link rel="manifest" href="/race-app.json">
+  <link rel="stylesheet" href="/styles/trackside.css">
+  <link rel="stylesheet" href="/styles/live-race-view.css">
+  <script src="/js/race-app.js" defer></script>
+  <script src="/js/live-race-view.js" defer></script>
+</head>
+<body class="live-standings">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="site-width mast-inner">
+      <a href="/" class="brand" aria-label="Dust Bowl RC home">
+        <img class="club-brand-mark" src="/images/dust-bowl-club-mark.webp" width="180" height="153" alt="">
+        <span><strong>DUST BOWL <em>RC</em></strong><small>THE CLUBHOUSE</small></span>
+      </a>
+      <nav aria-label="Clubhouse">
+        <a href="/">Race days</a><a href="/pit-board.html">Pit board</a><a href="/live.html" aria-current="page">Live</a>
+        <a href="/race-control.html">Run a race</a>
+        <form method="post" action="/logout"><button class="quiet" type="submit">Sign out</button></form>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="splash compact">
+      <div class="site-width splash-inner"><div class="splash-copy">
+        <p class="eyebrow"><span aria-hidden="true"></span> TRACKSIDE / SPECTATOR VIEW</p>
+        <h1>Live <em>Standings</em></h1>
+        <p class="splash-sub">Follow the race from any phone. No Bluetooth pairing needed.</p>
+      </div></div>
+      <div class="checker" aria-hidden="true"></div>
+    </section>
+    <div class="site-width content live-view-stack">
+      <div class="live-view-toolbar">
+        <p id="lv-feed" class="live-feed-chip" role="status">Connecting…</p>
+        <button type="button" id="lv-screen" class="button outline" aria-pressed="false">Big screen mode</button>
+      </div>
+      <section class="panel live-view-wait" id="lv-wait" aria-labelledby="lv-wait-title">
+        <p class="eyebrow">01 / ON THE GRID</p>
+        <h2 id="lv-wait-title">Looking for a race</h2>
+        <p id="lv-wait-copy">Checking whether the race controller is online…</p>
+        <p><a class="button outline" href="/pit-board.html">See what's up next</a></p>
+        <a class="button outline" id="lv-sign-in" href="/login?next=%2Flive.html" hidden>Sign in to Dust Bowl</a>
+      </section>
+      <section class="panel live-view-session" id="lv-session" aria-labelledby="lv-title" hidden>
+        <div class="live-view-top">
+          <div class="live-view-identity">
+            <p id="lv-phase" class="eyebrow"></p>
+            <h2 id="lv-title"></h2>
+            <p id="lv-category" class="live-view-category"></p>
+            <p id="lv-mode" class="live-view-mode"></p>
+          </div>
+          <div class="live-view-clock">
+            <p id="lv-clock-label">Race clock</p>
+            <strong id="lv-clock" aria-labelledby="lv-clock-label">—</strong>
+            <p id="lv-elapsed"></p>
+          </div>
+        </div>
+        <p id="lv-fresh" class="live-view-stamp"></p>
+        <div class="live-view-results">
+          <table aria-label="Current heat standings">
+            <thead><tr>
+              <th scope="col" class="lv-position">Pos</th><th scope="col">Driver</th>
+              <th scope="col" class="lv-laps">Laps</th><th scope="col" class="lv-time">Last</th><th scope="col" class="lv-time">Best</th>
+            </tr></thead>
+            <tbody id="lv-rows"></tbody>
+          </table>
+        </div>
+        <p id="lv-no-drivers" class="live-view-no-drivers" hidden>Waiting for the controller to post the driver list.</p>
+      </section>
+      <section class="panel live-view-archive" aria-labelledby="lv-archive-title">
+        <div>
+          <p class="eyebrow">02 / OFFICIAL ARCHIVE</p>
+          <h2 id="lv-archive-title">Posted race results</h2>
+          <p>For official results and photos, open the race archive. This live board is separate.</p>
+        </div>
+        <a class="button outline" href="/">Browse race days</a>
+      </section>
+    </div>
+  </main>
+  <footer class="site-width site-foot"><span>DUST BOWL RC CLUB</span><span>OFF THE PAVEMENT. ON THE THROTTLE.</span></footer>
+</body>
+</html>

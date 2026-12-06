@@ -1,0 +1,396 @@
+"use strict";
+
+(() => {
+    const el = id => document.getElementById(id);
+    const form = el("control-form");
+    const setup = el("race-setup");
+    const setupStatus = el("control-setup-status");
+    const panel = el("control-race");
+    const phase = el("control-phase");
+    const syncStatus = el("control-sync");
+    const retry = el("control-retry");
+    const end = el("control-end");
+    const abort = el("control-abort");
+    const reset = el("control-reset");
+    const driverGrid = el("control-driver-cards");
+    const COUNTDOWN = 3000;
+    const HEARTBEAT = 2000;
+    const MIN_LAP = 1000;
+    const LAP_LIMIT = 1000;
+    let heat = null, tickTimer = null, starting = false, sound = null, wakeLock = null;
+    let publishing = false, pending = false;
+    let soundTest = null;
+
+    const active = value => value && (value.state === "countdown" || value.state === "running");
+    const clock = (ms, roundup = false) => {
+        const secs = (roundup ? Math.ceil : Math.floor)(Math.max(0,ms) / 1000);
+        return String(Math.floor(secs / 60)).padStart(2,"0") + ":" + String(secs % 60).padStart(2,"0");
+    };
+    const lapTime = ms => ms === null ? "—" : (ms / 1000).toFixed(2) + " s";
+    const updateText = (node, value) => { if (node.textContent !== value) node.textContent = value; };
+    function unlockSound() {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (!Audio) return false;
+        try {
+            sound ||= new Audio();
+            if (sound.state !== "running") sound.resume().catch(() => {});
+            return true;
+        } catch {
+            return false;
+        }
+    }
+    function beep(high = false) {
+        if (!sound || sound.state !== "running") return false;
+        try {
+            const oscillator = sound.createOscillator(), gain = sound.createGain();
+            const time = sound.currentTime;
+            oscillator.type = "sine";
+            oscillator.frequency.value = high ? 960 : 540;
+            gain.gain.setValueAtTime(.001,time);
+            gain.gain.exponentialRampToValueAtTime(.24,time+.018);
+            gain.gain.exponentialRampToValueAtTime(.001,time + (high ? .36 : .16));
+            oscillator.connect(gain);gain.connect(sound.destination);
+            oscillator.start(time);oscillator.stop(time + (high ? .38 : .18));
+            return true;
+        } catch {
+            return false;
+        }
+    }
+    function speak(value, enabled) {
+        if (!enabled || !("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
+        try {
+            const phrase = new SpeechSynthesisUtterance(value);
+            phrase.lang = "en-US";phrase.rate = 1.1;phrase.volume = .85;
+            speechSynthesis.cancel();speechSynthesis.speak(phrase);
+        } catch {
+            // Voice availability varies by device; visual cues and the timer continue.
+        }
+    }
+    function cancelVoice() {
+        try { window.speechSynthesis?.cancel(); } catch { /* No local voice. */ }
+    }
+    async function takeWakeLock(value) {
+        if (!active(value) || document.hidden || !navigator.wakeLock || wakeLock) return;
+        try {
+            const lock = await navigator.wakeLock.request("screen");
+            if (heat !== value || !active(value) || document.hidden) {
+                await lock.release();
+                return;
+            }
+            wakeLock = lock;
+            lock.addEventListener("release", () => { if (wakeLock === lock) wakeLock = null; }, {once:true});
+        } catch { /* The UI already tells the operator to keep screen and app active. */ }
+    }
+    function releaseWakeLock() {
+        const lock = wakeLock;
+        wakeLock = null;
+        lock?.release().catch(() => {});
+    }
+    async function request(data) {
+        const timeout = new AbortController();
+        const timer = setTimeout(() => timeout.abort(),5500);
+        try {
+            const response = await fetch("/api/live-race",{
+                method:"POST",cache:"no-store",
+                headers:{"Content-Type":"application/json","X-DustBowl-Live":"1"},
+                body:JSON.stringify(data),signal:timeout.signal
+            });
+            let output;
+            try { output = await response.json(); } catch { output = {}; }
+            if (!response.ok) {
+                const error = new Error(output.error || (response.status === 401 ?
+                    "Your club sign-in expired." : "The standings server didn’t accept the update."));
+                error.status = response.status;
+                throw error;
+            }
+            return output;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    function elapsed(value, time = performance.now()) {
+        if (value.state === "countdown") return 0;
+        if (value.state !== "running") return value.stoppedAt;
+        return Math.min(value.durationMs,Math.max(0,Math.floor(time - value.goAt)));
+    }
+    function snapshot(value) {
+        const elapsedMs = elapsed(value);
+        const standings = value.drivers.map(({name,laps,bestMs,lastMs,totalMs}) => ({name,laps,bestMs,lastMs,totalMs}));
+        standings.sort((a,b) => b.laps-a.laps || a.totalMs-b.totalMs);
+        return {state:value.state,elapsedMs,remainingMs:value.durationMs-elapsedMs,standings};
+    }
+    async function publish() {
+        const value = heat;
+        if (!value || value.lost || value.terminalSent) return;
+        if (publishing) { pending = true;return; }
+        if (!navigator.onLine) {
+            value.lastRequest = performance.now();
+            showSync("Offline. The on-screen clock and laps still work; viewers aren’t receiving updates.", true);
+            return;
+        }
+        publishing = true;
+        value.lastRequest = performance.now();
+        const update = snapshot(value);
+        try {
+            const answer = await request({action:"publish",id:value.id,token:value.token,snapshot:update});
+            if (heat !== value) return;
+            if (answer.race?.id !== value.id) {
+                throw new Error("Couldn’t confirm this heat was received.");
+            }
+            if (update.state === "finished" || update.state === "aborted") value.terminalSent = true;
+            value.retry = false;
+            showSync(value.terminalSent ? "Final standings sent to the live board." : "Live board is receiving updates.");
+        } catch (error) {
+            if (heat !== value) return;
+            if ([400,401,403,404,409,410].includes(error.status)) {
+                value.lost = true;
+                value.retry = false;
+                showSync(error.status === 401 ? "Club sign-in expired. This heat is on this phone only." :
+                    error.status === 400 ? "The live board rejected the heat data: " + error.message + " This heat is on this phone only." :
+                    "Controller access ended. This heat can continue on this phone, but it isn’t live.",false);
+            } else {
+                value.retry = true;
+                showSync("Live sync paused. The clock and laps are still working on this phone.",true);
+            }
+        } finally {
+            publishing = false;
+            if (pending) {
+                pending = false;
+                if (heat === value && !value.lost && !value.terminalSent && !value.retry) void publish();
+            }
+        }
+    }
+    function showSync(message, canRetry = false) {
+        updateText(syncStatus,message);
+        retry.hidden = !canRetry;
+    }
+    function createCards(value) {
+        driverGrid.replaceChildren();
+        value.drivers.forEach((driver, index) => {
+            const card = document.createElement("article");
+            card.className = "control-driver";
+            const title = document.createElement("h3");title.textContent = driver.name;
+            const stats = document.createElement("div");stats.className = "control-driver-stats";
+            const laps = document.createElement("span");laps.className = "control-driver-lap";
+            const best = document.createElement("span");
+            const last = document.createElement("span");
+            stats.append(laps,best,last);
+            const lap = document.createElement("button");
+            lap.type = "button";lap.className = "button";lap.textContent = "+ Lap";
+            lap.setAttribute("aria-label","Add lap for " + driver.name);
+            lap.hidden = value.mode !== "manual";lap.disabled = true;
+            lap.addEventListener("click", () => {
+                if (heat !== value || value.state !== "running" || elapsed(value) >= value.durationMs) return;
+                if (addLap(value,index,elapsed(value))) { draw(value);void publish(); }
+            });
+            card.append(title,stats,lap);driverGrid.append(card);
+            driver.view = {laps,best,last,lap};
+        });
+    }
+    function addLap(value,index,stamp) {
+        const driver = value.drivers[index];
+        if (driver.laps >= LAP_LIMIT || stamp - driver.totalMs < MIN_LAP) return false;
+        const lapMs = stamp - driver.totalMs;
+        driver.laps++;
+        driver.totalMs = stamp;
+        driver.lastMs = lapMs;
+        driver.bestMs = driver.bestMs === null ? lapMs : Math.min(driver.bestMs,lapMs);
+        return true;
+    }
+    function draw(value, time = performance.now()) {
+        const ran = elapsed(value,time);
+        updateText(el("control-clock-label"),active(value) ? "Time left" : "Unused time");
+        updateText(el("control-remaining"),clock(value.durationMs - ran,true));
+        updateText(el("control-elapsed"),clock(ran));
+        const countdown = Math.max(1,Math.ceil((value.goAt - time) / 1000));
+        const phaseText = value.state === "countdown" ? "Starting in " + countdown :
+            value.state === "running" ? (ran < 1100 ? "GO" : "Race running") :
+            value.state === "finished" ? "Heat finished" : "Heat canceled";
+        updateText(phase,phaseText);
+        end.hidden = value.state !== "running";
+        abort.hidden = !active(value);
+        reset.hidden = active(value);
+        for (const d of value.drivers) {
+            updateText(d.view.laps,d.laps + (d.laps === 1 ? " lap" : " laps"));
+            updateText(d.view.best,"Best: " + lapTime(d.bestMs));
+            updateText(d.view.last,"Last: " + lapTime(d.lastMs));
+            d.view.lap.disabled = value.state !== "running" || ran - d.totalMs < MIN_LAP || d.laps >= LAP_LIMIT;
+        }
+        updateText(el("control-instructions"), value.mode === "demo" ?
+            "Simulated laps. Nothing in this heat is an official result." :
+            "Tap + Lap once each time a driver completes a lap. A launch crossing is not a lap.");
+    }
+    function finish(value,state, at = elapsed(value)) {
+        if (!active(value)) return;
+        value.stoppedAt = at;value.state = state;
+        releaseWakeLock();
+        if (state === "finished") {
+            beep(true);speak("Race over.",value.voice);
+        } else {
+            cancelVoice();
+        }
+        draw(value);
+        void publish();
+    }
+    function heartbeat() {
+        const value = heat;
+        if (!value) return;
+        const time = performance.now();
+        if (value.state === "countdown") {
+            const n = Math.ceil((value.goAt - time) / 1000);
+            if (n <= 0) {
+                value.state = "running";
+                beep(true);speak("Go!",value.voice);
+                void publish();
+            } else if (n !== value.lastCountdown) {
+                value.lastCountdown = n;
+                beep();speak(String(n),value.voice);
+            }
+        }
+        if (value.state === "running") {
+            const ran = elapsed(value,time);
+            const left = value.durationMs - ran;
+            if (value.mode === "demo") {
+                value.drivers.forEach((d,i) => {
+                    while (d.nextDemo <= ran && d.nextDemo < value.durationMs) {
+                        addLap(value,i,d.nextDemo);
+                        d.nextDemo += 2800 + Math.floor(Math.random() * 3400);
+                    }
+                });
+            }
+            if (!left) {
+                finish(value,"finished",value.durationMs);
+                return;
+            }
+            if (left <= 10000 && !value.warned10) {
+                value.warned10 = true;
+                value.warned30 = true;
+                beep();speak("Ten seconds left.",value.voice);
+            } else if (left <= 30000 && value.durationMs > 35000 && !value.warned30) {
+                value.warned30 = true;
+                beep();speak("Thirty seconds left.",value.voice);
+            }
+        }
+        draw(value,time);
+        // No polling or unconfirmed takeover after a lease ends or the final result is sent.
+        if (!value.lost && !value.terminalSent && !publishing && time - value.lastRequest >= HEARTBEAT) {
+            if (active(value) && document.hidden) return;
+            void publish();
+        }
+        if (!active(value) && (value.lost || value.terminalSent)) {
+            clearInterval(tickTimer);tickTimer = null;
+        }
+    }
+    function setupValues() {
+        const fields = new FormData(form);
+        const clean = value => {
+            if (/[\p{Cc}\p{Cf}\p{Cs}]/u.test(value)) throw new Error("Use plain text in the race, class, and driver names.");
+            return value.trim().replace(/\s+/gu," ");
+        };
+        const names = fields.get("drivers").split(/\r?\n/).map(clean).filter(Boolean);
+        if (!names.length || names.length > 16 || names.some(n => [...n].length > 80)) {
+            throw new Error("Enter 1–16 drivers, one name per line, up to 80 characters each.");
+        }
+        if (new Set(names.map(n => n.toLocaleLowerCase())).size !== names.length) {
+            throw new Error("Give each driver a different name so the pits can tell them apart.");
+        }
+        const duration = Number(fields.get("duration"));
+        if (!Number.isInteger(duration) || duration < 30 || duration > 1800) throw new Error("Enter a duration from 30 to 1800 seconds.");
+        const title = clean(fields.get("title"));
+        if (!title) throw new Error("Enter a race or heat name.");
+        return {title,category:clean(fields.get("category")),mode:fields.get("mode"),durationMs:duration*1000,
+            names,voice:fields.has("voice")};
+    }
+    form.addEventListener("submit",async event => {
+        event.preventDefault();
+        if (starting || heat) return;
+        let options;
+        try { options = setupValues(); } catch(error) { updateText(setupStatus,error.message);return; }
+        clearTimeout(soundTest);soundTest = null;
+        unlockSound();
+        // Native browsers can restrict speech until used in a direct gesture.
+        // Give the operator a short preflight cue while the controller slot is claimed.
+        if (options.voice) speak("Preparing heat.",true);
+        starting = true;
+        const fieldset = form.querySelector("fieldset");
+        fieldset.disabled = true;
+        updateText(setupStatus,"Getting the live board ready…");
+        try {
+            const result = await request({action:"claim",title:options.title,category:options.category,
+                mode:options.mode,durationMs:options.durationMs});
+            if (!result.race?.id || !result.token) throw new Error("Couldn’t confirm the live controller slot.");
+            const value = {
+                ...options,id:result.race.id,token:result.token,state:"countdown",
+                goAt:performance.now() + COUNTDOWN,stoppedAt:0,lastRequest:0,
+                lastCountdown:null,terminalSent:false,lost:false,retry:false,warned10:false,warned30:false,
+                drivers:options.names.map((name,i) => ({name,laps:0,bestMs:null,lastMs:null,totalMs:0,
+                    nextDemo:2500+Math.floor(Math.random()*2300)+i*80}))
+            };
+            heat = value;
+            setup.hidden = true;panel.hidden = false;
+            updateText(el("control-race-name"),value.title);
+            updateText(el("control-category"),value.category || "No class set");
+            updateText(el("control-mode-label"),value.mode === "demo" ? "DEMO / SIMULATED LAPS" : "MANUAL / TAP TO COUNT LAPS");
+            showSync("Connecting to the live board…");
+            createCards(value);draw(value);
+            el("control-race-name").focus({preventScroll:true});panel.scrollIntoView({block:"start"});
+            void takeWakeLock(value);
+            heartbeat();tickTimer = setInterval(heartbeat,80);
+        } catch(error) {
+            cancelVoice();
+            updateText(setupStatus,error.status === 409 ?
+                "Another phone is controlling a heat. View the live board or wait for that heat to end." :
+                "Couldn’t start the live heat. " + (error.name === "AbortError" ? "Check your connection and retry." : error.message));
+        } finally {
+            starting = false;fieldset.disabled = Boolean(heat);
+        }
+    });
+    el("control-test-sound").addEventListener("click",()=>{
+        if (starting || heat) return;
+        clearTimeout(soundTest);
+        if (!unlockSound()) {
+            updateText(setupStatus,"This browser couldn’t start audio. The visible countdown still works.");
+            return;
+        }
+        const voice = form.elements.namedItem("voice").checked;
+        // Resume is invoked in the click handler above, before any timer or fetch.
+        speak("Dust Bowl sound check.",voice);
+        const start = () => {
+            if (heat || starting) return;
+            beep();
+            soundTest = setTimeout(()=>{
+                if (!heat && !starting) beep(true);
+            },325);
+        };
+        if (sound.state === "running") start(); else sound.resume().then(start).catch(()=>{});
+        updateText(setupStatus,"Sound test: listen for a short beep and a higher GO tone.");
+    });
+    end.addEventListener("click",()=>{
+        if (heat?.state === "running" && window.confirm("End this heat and show its current standings as final?")) finish(heat,"finished");
+    });
+    abort.addEventListener("click",()=>{
+        if (active(heat) && window.confirm("Cancel this heat? The live board will mark it canceled.")) finish(heat,"aborted");
+    });
+    retry.addEventListener("click",()=>void publish());
+    reset.addEventListener("click",()=>{
+        if (!heat || active(heat)) return;
+        if (!heat.terminalSent && !heat.lost && !window.confirm("Final standings haven’t synced yet. Start setting up another heat anyway?")) return;
+        releaseWakeLock();
+        clearInterval(tickTimer);tickTimer = null;
+        pending = false;heat = null;cancelVoice();
+        panel.hidden = true;setup.hidden = false;
+        form.querySelector("fieldset").disabled = false;
+        updateText(setupStatus,"");
+        form.elements.namedItem("title").focus();
+    });
+    document.addEventListener("visibilitychange",()=>{
+        if (!document.hidden && active(heat)) { void takeWakeLock(heat);heartbeat(); }
+    });
+    window.addEventListener("online",()=>{ if (heat && !heat.lost && !heat.terminalSent) void publish(); });
+    window.addEventListener("offline",()=>{
+        if (heat && !heat.lost && !heat.terminalSent) showSync("Offline. The on-screen clock and laps still work; viewers aren’t receiving updates.",true);
+    });
+    window.addEventListener("beforeunload",event=>{
+        if (active(heat)) { event.preventDefault();event.returnValue = ""; }
+    });
+})();

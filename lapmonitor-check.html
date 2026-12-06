@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121315">
+  <title>LapMonitor Bluetooth check | Dust Bowl RC</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/images/dust-bowl-icon-favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/dust-bowl-icon-apple-touch.png">
+  <link rel="manifest" href="/race-app.json">
+  <link rel="stylesheet" href="/styles/trackside.css">
+  <link rel="stylesheet" href="/styles/lapmonitor-check.css">
+  <script src="/js/race-app.js" defer></script>
+  <script src="/js/lapmonitor-check.js" defer></script>
+</head>
+<body class="bluetooth-check">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="site-width mast-inner">
+      <a href="/" class="brand" aria-label="Dust Bowl RC home">
+        <img class="club-brand-mark" src="/images/dust-bowl-club-mark.webp" width="180" height="153" alt="">
+        <span><strong>DUST BOWL <em>RC</em></strong><small>THE CLUBHOUSE</small></span>
+      </a>
+      <nav aria-label="Clubhouse">
+        <a href="/race-control.html" class="quiet">Back to Race Control</a>
+        <a href="/pit-board.html">Pit Board</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="splash compact">
+      <div class="site-width splash-inner">
+        <div class="splash-copy">
+          <p class="eyebrow"><span></span> TRACKSIDE TOOLS / EXPERIMENTAL</p>
+          <h1>Bluetooth <em>check.</em></h1>
+          <p class="splash-sub">See whether this phone can reach your LapMonitor. This test does not read laps, score a race, or publish anything.</p>
+        </div>
+      </div>
+      <div class="checker"></div>
+    </section>
+
+    <div class="site-width content home-grid">
+      <section class="panel check-panel" aria-labelledby="check-heading">
+        <p class="eyebrow">01 / THIS PHONE</p>
+        <h2 id="check-heading">Check your timer</h2>
+        <p>Use Chrome on Android. Turn on Bluetooth, power on your LapMonitor, and stand close to it. Run this only during practice, when the timer isn’t scoring a race. Close or disconnect the official app before trying the connection.</p>
+
+        <div class="check-readout" id="lap-check-readout" data-state="neutral">
+          <h3 id="lap-check-state">Checking this browser…</h3>
+          <p id="lap-check-message" role="status" aria-live="polite">Bluetooth permissions won’t be requested until you tap the picker button.</p>
+        </div>
+        <div class="check-actions">
+          <button type="button" class="button" id="lap-pick" disabled>Open Bluetooth picker</button>
+          <button type="button" class="button" id="lap-connect" disabled>Test connection</button>
+          <button type="button" class="button outline" id="lap-disconnect" disabled>Disconnect</button>
+        </div>
+        <p class="check-help">Select only your own LapMonitor. Android’s picker may show other nearby devices because this check doesn’t assume a vendor service identifier. No device name, ID, results, or connection logs are saved or sent to the site.</p>
+        <noscript><p class="status">JavaScript is required to open the Bluetooth picker.</p></noscript>
+      </section>
+
+      <aside class="panel pit-panel" aria-labelledby="limits-heading">
+        <p class="eyebrow">02 / WHAT THIS TELLS US</p>
+        <h2 id="limits-heading">A link, not laps</h2>
+        <ul class="check-guide">
+          <li><strong>Visible in the picker:</strong> Android can see a nearby Bluetooth advertisement.</li>
+          <li><strong>Connected:</strong> the browser opened a connection to the selected device. It doesn’t prove the device is a LapMonitor or that we can read laps.</li>
+          <li><strong>Not on the list:</strong> check Android Bluetooth and Chrome’s Nearby devices permission, keep the timer nearby, and disconnect the official app if it’s connected.</li>
+        </ul>
+        <p>After checking, disconnect before reopening the LapMonitor app. Keep using its JSON export for official results.</p>
+        <a class="button outline" href="/race-control.html">Back to Race Control</a>
+      </aside>
+    </div>
+  </main>
+  <footer class="site-width site-foot"><span>DUST BOWL RC CLUB</span><span>OFF THE PAVEMENT. ON THE THROTTLE.</span></footer>
+</body>
+</html>

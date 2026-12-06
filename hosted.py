@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, unquote, parse_qs
 import club_state
+import live_race
 
 ROOT = Path(__file__).resolve().parent
 GITHUB_REPO = os.environ.get("RACE_DATA_REPO", "").strip()
@@ -287,8 +288,20 @@ def shared_race_id(path):
     value = parse_qs(urlsplit(path).query).get("shared",[""])[0]
     return value if SHARE_ID_RE.fullmatch(value) else ""
 
-def login_page(message="", shared=""):
-    login_action = "/login?shared=" + shared if shared else "/login"
+LOGIN_RETURN = frozenset({"/live.html", "/race-control.html", "/lapmonitor-check.html",
+                          "/calendar.html", "/pit-board.html"})
+
+def login_return(path):
+    value = parse_qs(urlsplit(path).query).get("next", [""])[0]
+    return value if value in LOGIN_RETURN else ""
+
+def login_args(shared="", target=""):
+    if shared:
+        return "?shared=" + shared
+    return "?next=" + quote(target, safe="") if target in LOGIN_RETURN else ""
+
+def login_page(message="", shared="", target=""):
+    login_action = "/login" + login_args(shared, target)
     error = '<p class="error" role="alert">' + html.escape(message) + '</p>' if message else ""
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#121315"><title>Clubhouse sign-in | Dust Bowl RC</title><link rel="icon" type="image/png" sizes="64x64" href="/images/dust-bowl-icon-favicon.png"><link rel="apple-touch-icon" sizes="180x180" href="/images/dust-bowl-icon-apple-touch.png"><link rel="stylesheet" href="/styles/trackside.css"><link rel="manifest" href="/race-app.json"><script src="/js/race-app.js" defer></script></head><body class="login-page"><main class="login-layout"><section class="login-banner"><div><p class="eyebrow"><span></span> DUST BOWL RC CLUB</p><h1>DIRT.<br>DUST. <em>GO.</em></h1><p>Race results. Lap times. Bragging rights.</p></div></section><section class="login-panel"><div class="checker" aria-hidden="true"></div><div class="login-form"><img class="club-brand-mark" src="/images/dust-bowl-club-mark.webp" width="180" height="153" alt=""><p class="eyebrow">PADDOCK ACCESS</p><h2>Enter the clubhouse</h2><p>Use the club sign-in to get to the race archive.</p>""" + error + """<form method="post" action='""" + login_action + """'><label for="username">Club username</label><input id="username" name="username" autocomplete="username" value='""" + html.escape(USERNAME, quote=True) + """' required autocapitalize="none" spellcheck="false"><label for="password">Club password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="button" type="submit">Sign in <span aria-hidden="true">→</span></button></form></div></section></main></body></html>
@@ -453,14 +466,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.signed_in():
             return True
         if self.command in ("GET","HEAD") and not self.path.startswith(("/data/","/api/")):
-            shared = shared_race_id(self.path) if urlsplit(self.path).path == "/upload.html" else ""
-            self.redirect("/login?shared=" + shared if shared else "/login")
+            page = urlsplit(self.path).path
+            shared = shared_race_id(self.path) if page == "/upload.html" else ""
+            self.redirect("/login" + login_args(shared, page))
         else:
             self.reply(401,{"error":"Sign in to the clubhouse first."})
         return False
 
     def show_login(self, message="", status=200):
-        self.send_data(status,login_page(message, shared_race_id(self.path)).encode(),"text/html; charset=utf-8")
+        self.send_data(status,login_page(message, shared_race_id(self.path), login_return(self.path)).encode(),"text/html; charset=utf-8")
 
     def login(self):
         if self.headers.get("Sec-Fetch-Site") == "cross-site":
@@ -490,7 +504,7 @@ class Handler(BaseHTTPRequestHandler):
             self.show_login("Incorrect club username or password. Use the club credentials, not your GitHub or Render login.",401)
             return
         shared = shared_race_id(self.path)
-        self.redirect("/upload.html?shared=" + shared if shared else "/", SESSION_COOKIE + "=" + make_session() + "; Path=/; Max-Age=" + str(SESSION_SECONDS) + "; HttpOnly; Secure; SameSite=Lax")
+        self.redirect("/upload.html?shared=" + shared if shared else (login_return(self.path) or "/"), SESSION_COOKIE + "=" + make_session() + "; Path=/; Max-Age=" + str(SESSION_SECONDS) + "; HttpOnly; Secure; SameSite=Lax")
 
     def do_HEAD(self):
         self.do_GET()
@@ -503,7 +517,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/login":
             if self.signed_in():
                 shared = shared_race_id(self.path)
-                self.redirect("/upload.html?shared=" + shared if shared else "/")
+                self.redirect("/upload.html?shared=" + shared if shared else (login_return(self.path) or "/"))
             else:
                 self.show_login()
             return
@@ -518,6 +532,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path in ("/api/race-photos", "/api/race-photo"):
             self.photo_get(parse_qs(urlsplit(self.path).query), image=path.endswith("race-photo"))
+            return
+        if path == "/api/live-race":
+            self.reply(200, live_race.public())
             return
         if path == "/api/race-details":
             self.race_details(parse_qs(urlsplit(self.path).query))
@@ -548,7 +565,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
         if path == "/":
             path = "/index.html"
-        allowed = path in ("/index.html","/raceday.html","/upload.html","/calendar.html","/pit-board.html") or path.startswith(("/styles/","/js/","/images/","/data/results/"))
+        allowed = path in ("/index.html","/raceday.html","/upload.html","/calendar.html","/pit-board.html","/race-control.html","/live.html","/lapmonitor-check.html") or path.startswith(("/styles/","/js/","/images/","/data/results/"))
         target = (ROOT / path.lstrip("/")).resolve()
         if not allowed or ROOT not in target.parents or target.suffix.lower() not in MIME or not target.is_file():
             self.reply(404,{"error":"Not found"})
@@ -586,6 +603,9 @@ class Handler(BaseHTTPRequestHandler):
             self.import_race()
             return
         if not self.auth():
+            return
+        if path == "/api/live-race":
+            self.update_live_race()
             return
         if path == "/api/race-details":
             self.race_details(parse_qs(urlsplit(self.path).query), write=True)
@@ -642,6 +662,23 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error":str(exc)})
         except StorageError as exc:
             self.reply(503, {"error":str(exc)})
+
+    def update_live_race(self):
+        if (self.headers.get("Sec-Fetch-Site") == "cross-site" or self.headers.get("X-DustBowl-Live") != "1"
+                or self.headers.get("Content-Type", "").split(";", 1)[0].strip() != "application/json"):
+            self.reply(403, {"error": "Run timing from the signed-in club page."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 14_000:
+                self.reply(413, {"error": "That live timing update is too large."})
+                return
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            self.reply(200, live_race.handle(body))
+        except live_race.LiveConflict as exc:
+            self.reply(409, {"error": str(exc)})
+        except (ValueError, UnicodeError, RecursionError) as exc:
+            self.reply(400, {"error": str(exc)})
 
     def club_document(self, key, write=False):
         header = "X-DustBowl-Schedule" if key == "schedule" else "X-DustBowl-Pit"
