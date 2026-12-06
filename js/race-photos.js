@@ -37,7 +37,7 @@
       remove.className = "quiet"; remove.type = "button"; remove.textContent = "Remove";
       remove.setAttribute("aria-label", "Remove race-day photo " + (i + 1));
       remove.addEventListener("click", async () => {
-        if (!confirm("Remove this photo from the club gallery?")) return;
+        if (!confirm("Remove this photo from the gallery? Copies or GitHub history may still exist.")) return;
         remove.disabled = true;
         try {
           await request({action:"remove", id}, {method:"POST", headers:{"X-DustBowl-Photo":"1"}});
@@ -56,7 +56,7 @@
     } catch(error) {
       picker.hidden = true;
       status.textContent = error.code === "photo_storage_unconfigured"
-        ? "Photo uploads will open once private storage is connected." : error.message;
+        ? "Photo uploads will open once GitHub storage is connected." : error.message;
     }
   }
   async function compressed(file) {

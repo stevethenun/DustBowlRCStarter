@@ -43,10 +43,13 @@ def configured():
 def github(path="", method="GET", payload=None, raw=False, missing=False):
     if not configured():
         raise StorageError("Race uploads need a private GitHub repository and token configured in Render.")
-    request = Request("https://api.github.com/repos/" + GITHUB_REPO + path,
+    return github_request(GITHUB_REPO, GITHUB_TOKEN, path, method, payload, raw, missing)
+
+def github_request(repo, token, path="", method="GET", payload=None, raw=False, missing=False):
+    request = Request("https://api.github.com/repos/" + repo + path,
         data=json.dumps(payload).encode() if payload is not None else None,
         method=method, headers={
-            "Authorization": "Bearer " + GITHUB_TOKEN,
+            "Authorization": "Bearer " + token,
             "Accept": "application/vnd.github.raw+json" if raw else "application/vnd.github+json",
             "Content-Type": "application/json",
             "X-GitHub-Api-Version": "2022-11-28",
@@ -168,10 +171,28 @@ def login_page(message=""):
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#121315"><title>Clubhouse sign-in | Dust Bowl RC</title><link rel="icon" href="/images/club-flag.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles/trackside.css"></head><body class="login-page"><main class="login-layout"><section class="login-banner"><div><p class="eyebrow"><span></span> DUST BOWL RC CLUB</p><h1>DIRT.<br>DUST. <em>GO.</em></h1><p>Race results. Lap times. Bragging rights.</p></div></section><section class="login-panel"><div class="checker" aria-hidden="true"></div><div class="login-form"><div class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M7 34V7h3v27H7Zm5-26c7-5 12 4 21-1v18c-9 5-14-4-21 1V8Z"/><path fill="#121315" d="M12 8q3-2 6-1v6q-3-1-6 1Zm6 5 6 2v6l-6-2Zm6-4 6 0v6h-6Zm6 12 3-2v6l-3 1Z"/></svg></div><p class="eyebrow">PADDOCK ACCESS</p><h2>Enter the clubhouse</h2><p>Use the club sign-in to get to the race archive.</p>""" + error + """<form method="post" action="/login"><label for="username">Club username</label><input id="username" name="username" autocomplete="username" value='""" + html.escape(USERNAME, quote=True) + """' required autocapitalize="none" spellcheck="false"><label for="password">Club password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="button" type="submit">Sign in <span aria-hidden="true">→</span></button></form></div></section></main></body></html>
 """
 
+# Race JSON and public gallery photos deliberately use different repositories or branches
+# and different credentials. The photo client never falls back to the race-data token.
+PHOTO_REPO = os.environ.get("RACE_PHOTO_REPO", "stevethenun/DustBowlRCStarter").strip()
+PHOTO_BRANCH = os.environ.get("RACE_PHOTO_BRANCH", "race-photos").strip()
+PHOTO_TOKEN = os.environ.get("RACE_PHOTO_TOKEN", "").strip()
 PHOTO_CAP = 12
 PHOTO_BYTES = 400 * 1024
 PHOTO_ID = re.compile(r"^[a-f0-9]{64}$")
 PHOTO_LOCK = threading.Lock()
+
+def photos_configured():
+    return bool(PHOTO_TOKEN and PHOTO_BRANCH
+        and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", PHOTO_REPO))
+
+def photo_github(path="", method="GET", payload=None, raw=False, missing=False):
+    if not photos_configured():
+        raise StorageError("Public photo storage is not connected.")
+    return github_request(PHOTO_REPO, PHOTO_TOKEN, path, method, payload, raw, missing)
+
+def require_public_photos():
+    if photo_github().get("private") is not False:
+        raise StorageError("Gallery photos require a public GitHub repository.")
 
 def photo_folder(race):
     if not FILE_RE.fullmatch(race) or len(race) > 200:
@@ -179,12 +200,12 @@ def photo_folder(race):
     return "/contents/race-photos/" + hashlib.sha256(race.encode()).hexdigest()
 
 def photo_ref():
-    return "?ref=" + quote(GITHUB_BRANCH, safe="")
+    return "?ref=" + quote(PHOTO_BRANCH, safe="")
 
 def photo_list(race):
     folder = photo_folder(race)
-    require_private()
-    rows = github(folder + photo_ref(), missing=True) or []
+    require_public_photos()
+    rows = photo_github(folder + photo_ref(), missing=True) or []
     return sorted((row["name"][:-4] for row in rows
         if row.get("type") == "file" and row.get("name","").endswith(".jpg")
         and PHOTO_ID.fullmatch(row["name"][:-4])), reverse=True)
@@ -200,15 +221,15 @@ class Handler(BaseHTTPRequestHandler):
         photo = query.get("id",[""])[0]
         try:
             photo_folder(race)
-            if not configured():
-                self.reply(503, {"error":"Private photo storage is not connected.", "code":"photo_storage_unconfigured"})
+            if not photos_configured():
+                self.reply(503, {"error":"Public photo storage is not connected.", "code":"photo_storage_unconfigured"})
                 return
             if not image:
                 self.reply(200, {"photos":photo_list(race), "limit":PHOTO_CAP})
                 return
             path = photo_path(race, photo)
-            require_private()
-            blob = github(path + photo_ref(), raw=True, missing=True)
+            require_public_photos()
+            blob = photo_github(path + photo_ref(), raw=True, missing=True)
             if blob is None:
                 self.reply(404, {"error":"Photo not found."})
             elif len(blob) > PHOTO_BYTES or not blob.startswith(b"\xff\xd8\xff"):
@@ -227,21 +248,21 @@ class Handler(BaseHTTPRequestHandler):
         race = query.get("race",[""])[0]
         try:
             photo_folder(race)
+            if not photos_configured():
+                self.reply(503, {"error":"Public photo storage is not connected."})
+                return
             if not any(row.get("file") == race for row in load_index()):
                 self.reply(404, {"error":"Race day not found."})
-                return
-            if not configured():
-                self.reply(503, {"error":"Private photo storage is not connected."})
                 return
             if query.get("action",[""])[0] == "remove":
                 photo = query.get("id",[""])[0]
                 path = photo_path(race, photo)
-                require_private()
-                row = github(path + photo_ref(), missing=True)
+                require_public_photos()
+                row = photo_github(path + photo_ref(), missing=True)
                 if not row:
                     self.reply(404, {"error":"Photo not found."})
                     return
-                github(path, method="DELETE", payload={"branch":GITHUB_BRANCH, "sha":row["sha"], "message":"Remove race-day photo"})
+                photo_github(path, method="DELETE", payload={"branch":PHOTO_BRANCH, "sha":row["sha"], "message":"Remove race-day photo"})
                 self.reply(200, {"removed":photo})
                 return
             if self.headers.get("Content-Type","").split(";")[0] != "image/jpeg":
@@ -264,7 +285,7 @@ class Handler(BaseHTTPRequestHandler):
                 if len(existing) >= PHOTO_CAP:
                     self.reply(409, {"error":"This gallery already has 12 photos. Remove one before adding another."})
                     return
-                github(photo_path(race,photo), method="PUT", payload={"branch":GITHUB_BRANCH,
+                photo_github(photo_path(race,photo), method="PUT", payload={"branch":PHOTO_BRANCH,
                     "content":base64.b64encode(blob).decode("ascii"), "message":"Add race-day photo"})
             self.reply(201, {"id":photo})
         except ValueError as exc:
