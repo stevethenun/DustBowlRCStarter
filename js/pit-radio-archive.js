@@ -33,6 +33,7 @@
     player.addEventListener("ended",()=>{ status.textContent = ""; });
     details.addEventListener("toggle",()=>{ if (!details.open) stop(); });
     document.getElementById("control-test-sound").addEventListener("click",stop,true);
+    document.getElementById("control-sample-banter")?.addEventListener("click",stop,true);
     form.addEventListener("submit",stop,true);
     window.addEventListener("pagehide",stop);
 })();

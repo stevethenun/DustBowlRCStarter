@@ -37,6 +37,13 @@
         ...Array.from({length:8}, (_,index) => "j" + index)];
     const slots = Object.fromEntries(slotNames.map((cue,index) => [cue,index]));
     const voiceNames = new Set(["track","rig","droid","action","squeaky"]);
+    const CHAOS_SLOT = 3.5;
+    const ids = group => group.flatMap(event=>Array.from({length:6},(_,i)=>event+"-"+i));
+    const chaosGroups = {
+        "chaos-1":[...Array.from({length:16},(_,i)=>"p"+(i+1)), ...ids(["fastest","personal","up"])],
+        "chaos-2":ids(["down","slow","steady"])
+    };
+    const chaosFiles = new Map(Object.entries(chaosGroups).flatMap(([id,keys])=>keys.map(key=>[key,id])));
     const guestId = "archive-start";
     const packKey = "dustbowl.race-sound-pack.v2";
     const voiceKey = "dustbowl.race-announcer.v1";
@@ -48,19 +55,21 @@
     const get = key => { try { return localStorage.getItem(key); } catch { return null; } };
     const put = (key,value) => { try { localStorage.setItem(key,value); } catch { /* Storage optional. */ } };
     function prepare(id) {
-        if ((!voiceNames.has(id) && id !== guestId) || buffers.has(id)) return Promise.resolve();
+        if ((!voiceNames.has(id) && id !== guestId && !Object.hasOwn(chaosGroups,id)) || buffers.has(id)) return Promise.resolve();
         if (loading.has(id)) return loading.get(id);
         const Audio = window.AudioContext || window.webkitAudioContext;
         if (!Audio) return Promise.resolve();
         const task = (async () => {
             context ||= new Audio();
             const edition = id === "action" || id === "squeaky" ? "v4" : "v3";
-            const file = await fetch(id === guestId ? "/audio/archive-schwarzenegger-we-can-do-it.mp3" :
-                "/audio/race-voice-" + id + "-" + edition + ".mp3");
+            const file = await fetch(id === guestId ? "/audio/archive-schwarzenegger-we-can-do-it.mp3" : Object.hasOwn(chaosGroups,id) ?
+                "/audio/race-chaos-booth-" + id.slice(-1) + ".mp3" : "/audio/race-voice-" + id + "-" + edition + ".mp3");
             if (!file.ok) throw new Error("Announcer file unavailable.");
             const buffer = await context.decodeAudioData(await file.arrayBuffer());
             buffers.set(id,id === guestId
                 ? {buffer,durations:new Map([["go",buffer.duration]]),standalone:true}
+                : Object.hasOwn(chaosGroups,id) ? {buffer,durations:measureClips(buffer,chaosGroups[id],CHAOS_SLOT),
+                    offsets:new Map(chaosGroups[id].map((key,index)=>[key,index*CHAOS_SLOT]))}
                 : {buffer,durations:measureClips(buffer)});
         })().catch(()=>{}).finally(()=>loading.delete(id));
         loading.set(id,task);
@@ -79,19 +88,19 @@
         }
     }
 
-    function measureClips(buffer) {
+    function measureClips(buffer,keys=slotNames,stride=SLOT_SECONDS) {
         // Measure each spoken tail once from decoded PCM. The silence that separates
         // assets in the MP3 is not played between live calls.
         const samples = buffer.getChannelData(0);
         const {sampleRate} = buffer;
         const duration = new Map();
-        for (const [index,cue] of slotNames.entries()) {
-            const start = Math.round(index*SLOT_SECONDS*sampleRate);
+        for (const [index,cue] of keys.entries()) {
+            const start = Math.round(index*stride*sampleRate);
             // Leave the encoder's guard band alone: faint MP3 pre-echo
             // from the next slot isn't part of this spoken line.
-            let end = Math.min(samples.length,start+Math.round(2.36*sampleRate))-1;
+            let end = Math.min(samples.length,start+Math.round((stride-.14)*sampleRate))-1;
             while (end > start && Math.abs(samples[end]) < .003) end--;
-            if (end > start) duration.set(cue,Math.min(SLOT_SECONDS,(end-start+1)/sampleRate+.065));
+            if (end > start) duration.set(cue,Math.min(stride,(end-start+1)/sampleRate+.065));
         }
         return duration;
     }
@@ -102,7 +111,7 @@
         const voice = context.createBufferSource();
         voice.buffer = clip.buffer;
         voice.connect(destination);
-        voice.start(start,clip.standalone ? 0 : slots[cue]*SLOT_SECONDS,duration);
+        voice.start(start,clip.standalone ? 0 : clip.offsets?.get(cue) ?? slots[cue]*SLOT_SECONDS,duration);
         return voice;
     }
 
@@ -118,7 +127,7 @@
         try { voice?.stop(); } catch { /* Already stopped. */ }
     }
 
-    function schedule(packId, timeline, voiceId, {live = false, voiceOnly = false, guest = false, onComplete} = {}) {
+    function schedule(packId, timeline, voiceId, {live = false, voiceOnly = false, guest = false, chaos = false, onComplete} = {}) {
         if (context?.state !== "running") return null;
         const announcer = buffers.get(voiceId);
         const pack = voiceOnly ? null : packs[packId] || (!announcer ? packs.stock : null);
@@ -143,7 +152,7 @@
         try {
             bus.connect(context.destination);
             for (const [when,cue] of timeline) {
-                const clip = guest && cue === "go" ? buffers.get(guestId) || announcer : announcer;
+                const clip = chaos ? buffers.get(chaosFiles.get(cue)) : guest && cue === "go" ? buffers.get(guestId) || announcer : announcer;
                 const voice = clip && playVoice(clip,cue,now+when+(pack?.wave ? .035 : 0),bus);
                 if (voice) {
                     if (live) currentVoice = voice;
@@ -181,6 +190,17 @@
             return null;
         }
     }
+    function chaosTimeline(cues) {
+        let time = 0;
+        return cues.map(cue=>{
+            const length = buffers.get(chaosFiles.get(cue))?.durations.get(cue);
+            if (!length) return null;
+            const item = [time,cue];
+            time += length + .075;
+            return item;
+        });
+    }
+
     window.DustBowlSounds = {
         normalize, normalizeVoice, unlock, prepare,
         load() {
@@ -195,6 +215,23 @@
         hasVoice(id) { return buffers.has(id); },
         stopVoice,
         prepareGuest: () => prepare(guestId),
+        prepareChaos: () => Promise.all(Object.keys(chaosGroups).map(prepare)),
+        callChaos(cues) {
+            if (context?.state !== "running" || criticalCue || currentVoice || currentChatter) return false;
+            const timeline = chaosTimeline(cues);
+            if (!timeline.length || timeline.includes(null)) return false;
+            let cancel;
+            cancel = schedule(null,timeline,null,{voiceOnly:true,chaos:true,onComplete:()=>{
+                if (currentChatter === cancel) currentChatter = null;
+            }});
+            currentChatter = cancel;
+            return !!cancel;
+        },
+        previewChaos(cues) {
+            const timeline = chaosTimeline(cues);
+            return !timeline.length || timeline.includes(null) ? null :
+                schedule(null,timeline,null,{voiceOnly:true,chaos:true});
+        },
         hasGuest: () => buffers.has(guestId),
         play(id,cue,voice,guest = false) {
             // Critical cues preempt both active and queued commentary, even with

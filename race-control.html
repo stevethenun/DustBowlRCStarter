@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/styles/live-race-control.css">
   <script src="/js/race-app.js" defer></script>
   <script src="/js/race-sounds.js" defer></script>
+  <script src="/js/chaos-lines.js" defer></script>
   <script src="/js/race-calls.js" defer></script>
   <script src="/js/live-race-control.js" defer></script>
   <script src="/js/pit-radio-archive.js" defer></script>
@@ -84,7 +85,9 @@
                 <option value="squeaky">Squeaky McThrottle</option>
                 <option value="off">Off (sound effects only)</option>
               </select>
-              <label class="control-option"><input type="checkbox" name="banter" checked> Pit-lane banter <small>(occasional jokes)</small></label>
+              <label class="control-option"><input type="checkbox" name="banter" checked> Pit-lane banter <small>(jokes based on lap times and standings)</small></label>
+              <button class="quiet" type="button" id="control-sample-banter">Sample banter</button>
+              <p class="control-help">Any racer can get roasted, even the leader. The Chaos Booth says their position; the console shows their name. Race calls come first.</p>
               <label class="control-option"><input type="checkbox" name="guestStart" aria-describedby="control-guest-start-note"> Real Arnold at GO</label>
               <p class="control-help" id="control-guest-start-note">Plays the credited “We can do it” interview clip at the green light. Your countdown and warnings stay as selected.</p>
               <p class="status" id="control-sound-status" role="status"></p>

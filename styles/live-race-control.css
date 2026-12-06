@@ -47,3 +47,5 @@ label.control-option { display: flex; align-items: center; gap: 9px; margin-bloc
 .control-archive .control-actions { margin-top: 9px; }
 .control-archive .quiet { min-height: 44px; }
 #control-archive-status:empty { display: none; }
+
+#control-sample-banter { min-height: 44px; margin-top: 8px; }

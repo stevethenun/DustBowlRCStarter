@@ -15,6 +15,7 @@
     const driverGrid = el("control-driver-cards");
     const soundPack = el("control-sound-pack");
     const previewButton = el("control-test-sound");
+    const sampleButton = el("control-sample-banter");
     const soundStatus = el("control-sound-status");
     const audio = window.DustBowlSounds;
     const calls = window.DustBowlCalls;
@@ -65,6 +66,7 @@
             preview = null;
         }
         updateText(previewButton,"Preview pack");
+        updateText(sampleButton,"Sample banter");
         updateText(soundStatus,message);
     }
     async function takeWakeLock(value) {
@@ -188,6 +190,14 @@
     function addLap(value,index,stamp) {
         const driver = value.drivers[index];
         if (driver.laps >= LAP_LIMIT || stamp - driver.totalMs < MIN_LAP) return false;
+        let prior;
+        if (value.banter) {
+            const fastest = value.drivers.reduce((best,d)=>d.bestMs === null ? best : Math.min(best,d.bestMs),Infinity);
+            prior = {laps:driver.laps,bestMs:driver.bestMs,lastMs:driver.lastMs,totalMs:driver.totalMs,
+                place:calls.order(value.drivers).indexOf(driver)+1,
+                bestRank:driver.bestMs===null ? null : 1+value.drivers.filter(d=>d.bestMs!==null && d.bestMs<driver.bestMs).length,
+                fastestMs:Number.isFinite(fastest) ? fastest : null};
+        }
         const lapMs = stamp - driver.totalMs;
         driver.laps++;
         driver.totalMs = stamp;
@@ -195,6 +205,7 @@
         driver.recent.push(lapMs);
         if (driver.recent.length > 3) driver.recent.shift();
         driver.bestMs = driver.bestMs === null ? lapMs : Math.min(driver.bestMs,lapMs);
+        if (prior) calls.recordLap(value.radio,value.drivers,driver,stamp,prior);
         return true;
     }
     function draw(value, time = performance.now()) {
@@ -255,12 +266,17 @@
             const ran = elapsed(value,time);
             const left = value.durationMs - ran;
             if (value.mode === "demo") {
-                value.drivers.forEach((d,i) => {
-                    while (d.nextDemo <= ran && d.nextDemo < value.durationMs) {
-                        addLap(value,i,d.nextDemo);
-                        d.nextDemo += 2800 + Math.floor(Math.random() * 3400);
-                    }
-                });
+                // Process simulated crossings in timestamp order, even if a tab
+                // sleeps briefly, so position changes aren't invented by cycling drivers.
+                for (;;) {
+                    let index = -1, next = Math.min(ran+1,value.durationMs);
+                    value.drivers.forEach((d,i)=>{
+                        if (d.nextDemo < next) { index = i;next = d.nextDemo; }
+                    });
+                    if (index < 0) break;
+                    addLap(value,index,next);
+                    value.drivers[index].nextDemo += 2800 + Math.floor(Math.random() * 3400);
+                }
             }
             if (!left) {
                 finish(value,"finished",value.durationMs);
@@ -271,6 +287,7 @@
                 if (call) {
                     updateText(radioStatus,call.label);
                     if (call.type === "warning") audio?.play(value.soundPack,call.cues[0],value.voice);
+                    else if (call.type === "joke") { if (value.voice !== "off") audio?.callChaos(call.cues); }
                     else audio?.call?.(value.voice,call.cues);
                 }
             }
@@ -314,6 +331,7 @@
         void audio?.unlock();
         void audio?.prepare(options.voice);
         if (options.guestStart) void audio?.prepareGuest();
+        if (options.banter && options.voice !== "off") void audio?.prepareChaos();
         starting = true;
         const fieldset = form.querySelector("fieldset");
         fieldset.disabled = true;
@@ -362,11 +380,12 @@
     });
     previewButton.addEventListener("click",async ()=>{
         if (starting || heat) return;
-        if (preview) { stopPreview("Preview stopped.");return; }
+        if (preview?.button === previewButton) { stopPreview("Preview stopped.");return; }
+        if (preview) stopPreview();
         const pack = soundPack.value, voice = announcer.value, guest = guestStart.checked;
         const name = soundPack.selectedOptions[0].textContent;
         const failed = "Audio couldn’t start. Check your device audio; the visible countdown still works.";
-        const sample = {cancel:null,timer:null};
+        const sample = {cancel:null,timer:null,button:previewButton};
         preview = sample;
         updateText(previewButton,"Stop preview");
         updateText(soundStatus,"Starting preview…");
@@ -382,6 +401,28 @@
         updateText(soundStatus,missing ? "Announcer unavailable. Previewing the tones instead." :
             "Previewing " + name + (voice === "off" ? "" : " with " + announcer.selectedOptions[0].textContent) + ": 3–2–1, go, a warning, then finish." + guestNote);
         sample.timer = setTimeout(()=>{ if (preview === sample) stopPreview("Preview complete."); },audio.previewMs);
+    });
+    let lastSample = "";
+    sampleButton.addEventListener("click",async ()=>{
+        if (starting || heat) return;
+        if (preview?.button === sampleButton) { stopPreview("Preview stopped.");return; }
+        if (preview) stopPreview();
+        const samples = Object.entries(window.DustBowlChaosLines).flatMap(([event,lines])=>
+            lines.map((line,i)=>({cue:event+"-"+i,line}))).filter(x=>x.cue!==lastSample);
+        const choice = samples[Math.floor(Math.random()*samples.length)];
+        lastSample = choice.cue;
+        const sample = {cancel:null,timer:null,button:sampleButton};
+        preview = sample;
+        updateText(sampleButton,"Stop sample");
+        updateText(soundStatus,"Loading banter…");
+        sample.timer = setTimeout(()=>{ if (preview === sample) stopPreview("Banter audio couldn’t load. Try again."); },3500);
+        const [unlocked] = await Promise.all([audio?.unlock(),audio?.prepareChaos()]);
+        if (preview !== sample || starting || heat) return;
+        clearTimeout(sample.timer);
+        sample.cancel = unlocked ? audio.previewChaos(["p1",choice.cue]) : null;
+        if (!sample.cancel) { stopPreview("Banter audio couldn’t play.");return; }
+        updateText(soundStatus,"Sample, first place: " + choice.line);
+        sample.timer = setTimeout(()=>{ if (preview === sample) stopPreview("Sample complete."); },5100);
     });
     end.addEventListener("click",()=>{
         if (heat?.state === "running" && window.confirm("End this heat and show its current standings as final?")) finish(heat,"finished");

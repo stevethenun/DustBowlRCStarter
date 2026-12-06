@@ -38,8 +38,13 @@ the voice cue says “New race leader.” A likely final lap is an estimate from
 the leader's last three laps, not a guarantee or a change to scoring.
 
 Pit-lane banter is optional and stays on the controlling device. The radio
-picks an eligible non-leader and a playful line at random, with spacing and
-a per-heat cap. Race calls take priority over jokes.
+recognizes new fastest laps, personal bests, movement up and down the timing
+order, pace drops, and consistent laps. Any position can be featured. A separate
+Chaos Booth voice speaks the position; the console displays the driver's name
+and the reason. It uses 36 original lines and avoids repeats and pile-ons. Race
+calls take priority. Select an announcer to hear it, or tap **Sample banter**
+to preview without posting a heat. The clips can be regenerated with
+`tools/build-chaos-voices.py` and the same local Kokoro model files.
 
 **Archive sound bites** contains manually playable, credited excerpts from a
 Creative Commons interview. The soundboard clips do not go to the spectator page and stop if a preview or
