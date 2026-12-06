@@ -14,9 +14,15 @@ Open **Bluetooth check** on the Android controller and use the browser's chooser
 
 ### Pit Radio
 
-In the Race Console, select Stock Beeps, Dirt Kart 16, Galaxy Lawn Mower,
-or Final Boss: The Curb. Preview pack plays the countdown, go, warning,
-and finish cues without claiming the controller or publishing a heat.
-The selection is remembered in that browser. Spoken calls are separate,
-and neither the cues nor the speech are sent to the standings page.
-All four packs are original oscillator sequences; no game audio is used.
+Voice countdown is the default. Dirt Kart 16 plays three short pulses and a
+longer GO pulse. The other sound packs are Stock Beeps, Galaxy Lawn Mower,
+and Final Boss: The Curb. Pick Track Announcer, Big Rig, or Pit Droid with any
+pack; choose Off for effects alone with the non-voice packs. If the selected
+voice is not ready, Voice countdown uses stock tones rather than missing a cue.
+
+Preview plays the cues without claiming the controller or publishing a heat.
+The pack and announcer preferences are local to that browser. The cues stay on
+the controlling device and aren't sent to Live standings. All audio is original:
+oscillator effects plus the original calls synthesized with CMU Flite. Rebuild
+the voice assets with `python tools/build-race-voices.py`; FFmpeg needs Flite
+and libmp3lame.

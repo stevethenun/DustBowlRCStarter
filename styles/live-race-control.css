@@ -34,3 +34,6 @@ label.control-option { display: flex; align-items: center; gap: 9px; margin-bloc
 #control-sound-status { margin-block: 8px 0; }
 #control-sound-status:empty { display: none; }
 @media (max-width: 420px) { .control-sound-row { grid-template-columns: minmax(0, 1fr); } .control-sound-row button { justify-self: start; } }
+
+.control-announcer { margin-top: 10px; }
+#control-announcer { max-width: 22rem; }

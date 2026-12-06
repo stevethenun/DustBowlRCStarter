@@ -40,7 +40,7 @@ SESSION_SECONDS = 7 * 24 * 60 * 60
 LOGIN_FAILURES = deque()
 LOGIN_LOCK = threading.Lock()
 FILE_RE = re.compile(r"^[A-Za-z0-9_-]+\.json$")
-MIME = {".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json; charset=utf-8",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".svg":"image/svg+xml",".webp":"image/webp",".ico":"image/x-icon"}
+MIME = {".mp3":"audio/mpeg",".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json; charset=utf-8",".png":"image/png",".jpg":"image/jpeg",".jpeg":"image/jpeg",".svg":"image/svg+xml",".webp":"image/webp",".ico":"image/x-icon"}
 
 PUBLIC_CLUB_ART = frozenset({
     "/images/dust-bowl-club-logo.webp", "/images/dust-bowl-club-mark.webp",
@@ -566,7 +566,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
         if path == "/":
             path = "/index.html"
-        allowed = path in clubhouse_nav.PAGES or path.startswith(("/styles/","/js/","/images/","/data/results/"))
+        allowed = path in clubhouse_nav.PAGES or path.startswith(("/styles/","/js/","/images/","/audio/","/data/results/"))
         target = (ROOT / path.lstrip("/")).resolve()
         if not allowed or ROOT not in target.parents or target.suffix.lower() not in MIME or not target.is_file():
             self.reply(404,{"error":"Not found"})

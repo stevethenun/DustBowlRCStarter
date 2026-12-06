@@ -64,6 +64,7 @@
               <div class="control-sound-row">
                 <label for="control-sound-pack" class="control-visually-hidden">Race sound pack</label>
                 <select id="control-sound-pack" name="soundPack" aria-describedby="control-sound-note">
+                  <option value="voice">Voice countdown</option>
                   <option value="stock">Stock Beeps</option>
                   <option value="dirtkart">Dirt Kart 16</option>
                   <option value="galaxy">Galaxy Lawn Mower</option>
@@ -72,7 +73,13 @@
                 <button class="button outline" type="button" id="control-test-sound">Preview pack</button>
               </div>
               <p class="control-help" id="control-sound-note">Original cues for countdown, go, warnings, and finish. Saved on this device.</p>
-              <label class="control-option"><input name="voice" type="checkbox" checked> Speak countdown and race warnings</label>
+              <label class="control-announcer" for="control-announcer">Announcer voice</label>
+              <select id="control-announcer" name="announcer">
+                <option value="track">Track Announcer</option>
+                <option value="rig">Big Rig</option>
+                <option value="droid">Pit Droid</option>
+                <option value="off">Off (sound effects only)</option>
+              </select>
               <p class="status" id="control-sound-status" role="status"></p>
             </section>
             <p class="control-help">Keep this screen open and in the foreground for the best audio. One phone controls the heat; others can watch <a href="/live.html">Live standings</a>.</p>

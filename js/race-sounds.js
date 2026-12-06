@@ -12,7 +12,7 @@
         },
         dirtkart: {
             wave: "square", level: .095,
-            tick: [[370,0,.09]], go: [[493,0,.075],[659,.09,.075],[880,.18,.22]],
+            tick: [[430,0,.14,416]], go: [[728,0,.70,713]],
             warning: [[622,0,.075],[415,.10,.13]],
             finish: [[698,0,.085],[523,.105,.09],[587,.215,.24]]
         },
@@ -29,10 +29,33 @@
             finish: [[392,0,.12],[349,.15,.14],[196,.32,.30,100]]
         }
     };
-    const preview = [[0,"tick"],[.65,"tick"],[1.30,"tick"],[1.95,"go"],[3.05,"warning"],[4.05,"finish"]];
-    const key = "dustbowl.race-sound-pack.v1";
-    const normalize = id => Object.prototype.hasOwnProperty.call(packs,id) ? id : "stock";
-    let context = null;
+    const preview = [[0,"three"],[1,"two"],[2,"one"],[3,"go"],[4.25,"ten"],[6,"finish"]];
+    // The MP3s are original synthesized calls, with one phrase every 2.5 seconds.
+    const slots = {three:0,two:1,one:2,go:3,ten:4,thirty:5,finish:6};
+    const voiceNames = new Set(["track","rig","droid"]);
+    const packKey = "dustbowl.race-sound-pack.v2";
+    const voiceKey = "dustbowl.race-announcer.v1";
+    const normalize = id => Object.hasOwn(packs,id) ? id : "voice";
+    const normalizeVoice = (id,pack) => voiceNames.has(id) ? id : pack === "voice" ? "track" : "off";
+    const buffers = new Map();
+    const loading = new Map();
+    let context = null, currentVoice = null;
+    const get = key => { try { return localStorage.getItem(key); } catch { return null; } };
+    const put = (key,value) => { try { localStorage.setItem(key,value); } catch { /* Storage optional. */ } };
+    function prepare(id) {
+        if (!voiceNames.has(id) || buffers.has(id)) return Promise.resolve();
+        if (loading.has(id)) return loading.get(id);
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (!Audio) return Promise.resolve();
+        const task = (async () => {
+            context ||= new Audio();
+            const file = await fetch("/audio/race-voice-" + id + ".mp3");
+            if (!file.ok) throw new Error("Announcer file unavailable.");
+            buffers.set(id,await context.decodeAudioData(await file.arrayBuffer()));
+        })().catch(()=>{}).finally(()=>loading.delete(id));
+        loading.set(id,task);
+        return task;
+    }
 
     function unlock() {
         const Audio = window.AudioContext || window.webkitAudioContext;
@@ -46,13 +69,27 @@
         }
     }
 
-    function schedule(packId, timeline) {
+    function playVoice(buffer,cue,start,destination) {
+        const voice = context.createBufferSource();
+        voice.buffer = buffer;
+        voice.connect(destination);
+        voice.onended = () => voice.disconnect();
+        const duration = ["three","two","one","go"].includes(cue) ? .98 : cue === "finish" ? 1.9 : 1.70;
+        voice.start(start,slots[cue] * 2.5,duration);
+        return voice;
+    }
+
+    function schedule(packId, timeline, voiceId, live = false) {
         if (context?.state !== "running") return null;
-        const pack = packs[normalize(packId)], now = context.currentTime;
+        const buffer = buffers.get(voiceId);
+        const pack = packs[packId] || (!buffer ? packs.stock : null);
+        const now = context.currentTime;
         const bus = context.createGain();
         const voices = [];
-        let remaining = 0;
+        let remaining = 0, canceled = false;
         function cancel() {
+            if (canceled) return;
+            canceled = true;
             bus.disconnect();
             for (const voice of voices) {
                 try { voice.stop(context.currentTime); } catch { /* Already ended. */ }
@@ -61,14 +98,29 @@
         try {
             bus.connect(context.destination);
             for (const [when,cue] of timeline) {
-                for (const [hz,offset,length,glide] of pack[cue]) {
+                if (buffer) {
+                    if (live) {
+                        if (currentVoice) { try { currentVoice.stop(); } catch { /* Already ended. */ } }
+                    }
+                    const voice = playVoice(buffer,cue,now + when + (pack ? .035 : 0),bus);
+                    if (live) currentVoice = voice;
+                    voices.push(voice);remaining++;
+                    voice.onended = () => {
+                        voice.disconnect();
+                        if (currentVoice === voice) currentVoice = null;
+                        if (--remaining === 0) bus.disconnect();
+                    };
+                }
+                const tone = cue === "ten" || cue === "thirty" ? "warning" :
+                    cue === "three" || cue === "two" || cue === "one" ? "tick" : cue;
+                for (const [hz,offset,length,glide] of pack?.[tone] || []) {
                     const start = now + when + offset;
                     const voice = context.createOscillator(), envelope = context.createGain();
                     voice.type = pack.wave;
                     voice.frequency.setValueAtTime(hz,start);
                     if (glide) voice.frequency.exponentialRampToValueAtTime(glide,start + length);
                     envelope.gain.setValueAtTime(.0001,start);
-                    envelope.gain.exponentialRampToValueAtTime(pack.level,start + .012);
+                    envelope.gain.exponentialRampToValueAtTime(pack.level * (buffer ? .6 : 1),start + .012);
                     envelope.gain.exponentialRampToValueAtTime(.0001,start + length);
                     voice.connect(envelope);envelope.connect(bus);
                     voices.push(voice);remaining++;
@@ -86,15 +138,24 @@
         }
     }
     window.DustBowlSounds = {
-        normalize, unlock,
-        load() { try { return normalize(localStorage.getItem(key)); } catch { return "stock"; } },
-        save(id) { try { localStorage.setItem(key,normalize(id)); } catch { /* Storage optional. */ } },
-        play(id,cue) {
-            try { return !!schedule(id,[[0,cue]]); } catch { return false; }
+        normalize, normalizeVoice, unlock, prepare,
+        load() {
+            const saved = get(packKey);
+            if (saved) return normalize(saved);
+            const old = get("dustbowl.race-sound-pack.v1");
+            return old && old !== "stock" ? normalize(old) : "voice";
         },
-        preview(id) {
-            try { return schedule(id,preview); } catch { return null; }
+        save(id) { put(packKey,normalize(id)); },
+        loadVoice() { return get(voiceKey); },
+        saveVoice(id) { put(voiceKey,id); },
+        hasVoice(id) { return buffers.has(id); },
+        stopVoice() { try { currentVoice?.stop(); } catch { /* Already stopped. */ } },
+        play(id,cue,voice) {
+            try { return !!schedule(id,[[0,cue]],voice,true); } catch { return false; }
         },
-        previewMs: 4800
+        preview(id,voice) {
+            try { return schedule(id,preview,voice); } catch { return null; }
+        },
+        previewMs: 8050
     };
 })();
