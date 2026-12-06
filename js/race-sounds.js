@@ -30,16 +30,20 @@
         }
     };
     const preview = [[0,"three"],[1,"two"],[2,"one"],[3,"go"],[4.25,"ten"],[6,"finish"]];
-    // The MP3s are original synthesized calls, with one phrase every 2.5 seconds.
-    const slots = {three:0,two:1,one:2,go:3,ten:4,thirty:5,finish:6};
-    const voiceNames = new Set(["track","rig","droid"]);
+    // The MP3s are original synthesized calls, packed in 2.5-second slots.
+    const SLOT_SECONDS = 2.5;
+    const slotNames = ["three","two","one","go","ten","thirty","finish","sixty","lead","lastlap",
+        ...Array.from({length:15}, (_,index) => "p" + (index+2)),
+        ...Array.from({length:8}, (_,index) => "j" + index)];
+    const slots = Object.fromEntries(slotNames.map((cue,index) => [cue,index]));
+    const voiceNames = new Set(["track","rig","droid","action"]);
     const packKey = "dustbowl.race-sound-pack.v2";
     const voiceKey = "dustbowl.race-announcer.v1";
     const normalize = id => Object.hasOwn(packs,id) ? id : "voice";
     const normalizeVoice = (id,pack) => voiceNames.has(id) ? id : pack === "voice" ? "track" : "off";
     const buffers = new Map();
     const loading = new Map();
-    let context = null, currentVoice = null;
+    let context = null, currentVoice = null, currentChatter = null, criticalCue = null;
     const get = key => { try { return localStorage.getItem(key); } catch { return null; } };
     const put = (key,value) => { try { localStorage.setItem(key,value); } catch { /* Storage optional. */ } };
     function prepare(id) {
@@ -49,9 +53,10 @@
         if (!Audio) return Promise.resolve();
         const task = (async () => {
             context ||= new Audio();
-            const file = await fetch("/audio/race-voice-" + id + ".mp3");
+            const file = await fetch("/audio/race-voice-" + id + "-v2.mp3");
             if (!file.ok) throw new Error("Announcer file unavailable.");
-            buffers.set(id,await context.decodeAudioData(await file.arrayBuffer()));
+            const buffer = await context.decodeAudioData(await file.arrayBuffer());
+            buffers.set(id,{buffer,durations:measureClips(buffer)});
         })().catch(()=>{}).finally(()=>loading.delete(id));
         loading.set(id,task);
         return task;
@@ -69,69 +74,100 @@
         }
     }
 
-    function playVoice(buffer,cue,start,destination) {
+    function measureClips(buffer) {
+        // Measure each spoken tail once from decoded PCM. The silence that separates
+        // assets in the MP3 is not played between live calls.
+        const samples = buffer.getChannelData(0);
+        const {sampleRate} = buffer;
+        const duration = new Map();
+        for (const [index,cue] of slotNames.entries()) {
+            const start = Math.round(index*SLOT_SECONDS*sampleRate);
+            let end = Math.min(samples.length,Math.round((index+1)*SLOT_SECONDS*sampleRate))-1;
+            while (end > start && Math.abs(samples[end]) < .003) end--;
+            if (end > start) duration.set(cue,Math.min(SLOT_SECONDS,(end-start+1)/sampleRate+.065));
+        }
+        return duration;
+    }
+
+    function playVoice(clip,cue,start,destination) {
+        const duration = clip.durations.get(cue);
+        if (!duration) return null;
         const voice = context.createBufferSource();
-        voice.buffer = buffer;
+        voice.buffer = clip.buffer;
         voice.connect(destination);
-        voice.onended = () => voice.disconnect();
-        const duration = ["three","two","one","go"].includes(cue) ? .98 : cue === "finish" ? 1.9 : 1.70;
-        voice.start(start,slots[cue] * 2.5,duration);
+        voice.start(start,slots[cue]*SLOT_SECONDS,duration);
         return voice;
     }
 
-    function schedule(packId, timeline, voiceId, live = false) {
+    function stopChatter() {
+        const cancel = currentChatter;
+        currentChatter = null;
+        if (cancel) cancel();
+    }
+    function stopVoice() {
+        stopChatter();
+        const voice = currentVoice;
+        currentVoice = null;
+        try { voice?.stop(); } catch { /* Already stopped. */ }
+    }
+
+    function schedule(packId, timeline, voiceId, {live = false, voiceOnly = false, onComplete} = {}) {
         if (context?.state !== "running") return null;
-        const buffer = buffers.get(voiceId);
-        const pack = packs[packId] || (!buffer ? packs.stock : null);
+        const clip = buffers.get(voiceId);
+        const pack = voiceOnly ? null : packs[packId] || (!clip ? packs.stock : null);
         const now = context.currentTime;
         const bus = context.createGain();
-        const voices = [];
+        const sources = [];
         let remaining = 0, canceled = false;
         function cancel() {
             if (canceled) return;
             canceled = true;
             bus.disconnect();
-            for (const voice of voices) {
-                try { voice.stop(context.currentTime); } catch { /* Already ended. */ }
+            for (const source of sources) {
+                try { source.stop(context.currentTime); } catch { /* Already ended. */ }
+            }
+        }
+        function sourceEnded() {
+            if (--remaining === 0 && !canceled) {
+                bus.disconnect();
+                onComplete?.();
             }
         }
         try {
             bus.connect(context.destination);
             for (const [when,cue] of timeline) {
-                if (buffer) {
-                    if (live) {
-                        if (currentVoice) { try { currentVoice.stop(); } catch { /* Already ended. */ } }
-                    }
-                    const voice = playVoice(buffer,cue,now + when + (pack ? .035 : 0),bus);
+                const voice = clip && playVoice(clip,cue,now+when+(pack?.wave ? .035 : 0),bus);
+                if (voice) {
                     if (live) currentVoice = voice;
-                    voices.push(voice);remaining++;
+                    sources.push(voice);remaining++;
                     voice.onended = () => {
                         voice.disconnect();
                         if (currentVoice === voice) currentVoice = null;
-                        if (--remaining === 0) bus.disconnect();
+                        sourceEnded();
                     };
                 }
-                const tone = cue === "ten" || cue === "thirty" ? "warning" :
+                const tone = cue === "ten" || cue === "thirty" || cue === "sixty" ? "warning" :
                     cue === "three" || cue === "two" || cue === "one" ? "tick" : cue;
                 for (const [hz,offset,length,glide] of pack?.[tone] || []) {
                     const start = now + when + offset;
-                    const voice = context.createOscillator(), envelope = context.createGain();
-                    voice.type = pack.wave;
-                    voice.frequency.setValueAtTime(hz,start);
-                    if (glide) voice.frequency.exponentialRampToValueAtTime(glide,start + length);
+                    const oscillator = context.createOscillator(), envelope = context.createGain();
+                    oscillator.type = pack.wave;
+                    oscillator.frequency.setValueAtTime(hz,start);
+                    if (glide) oscillator.frequency.exponentialRampToValueAtTime(glide,start + length);
                     envelope.gain.setValueAtTime(.0001,start);
-                    envelope.gain.exponentialRampToValueAtTime(pack.level * (buffer ? .6 : 1),start + .012);
+                    envelope.gain.exponentialRampToValueAtTime(pack.level * (clip ? .6 : 1),start + .012);
                     envelope.gain.exponentialRampToValueAtTime(.0001,start + length);
-                    voice.connect(envelope);envelope.connect(bus);
-                    voices.push(voice);remaining++;
-                    voice.onended = () => {
-                        voice.disconnect();envelope.disconnect();
-                        if (--remaining === 0) bus.disconnect();
+                    oscillator.connect(envelope);envelope.connect(bus);
+                    sources.push(oscillator);remaining++;
+                    oscillator.onended = () => {
+                        oscillator.disconnect();envelope.disconnect();sourceEnded();
                     };
-                    voice.start(start);voice.stop(start + length + .015);
+                    oscillator.start(start);oscillator.stop(start + length + .015);
                 }
             }
-            return cancel;
+            if (remaining) return cancel;
+            bus.disconnect();
+            return null;
         } catch {
             cancel();
             return null;
@@ -149,9 +185,36 @@
         loadVoice() { return get(voiceKey); },
         saveVoice(id) { put(voiceKey,id); },
         hasVoice(id) { return buffers.has(id); },
-        stopVoice() { try { currentVoice?.stop(); } catch { /* Already stopped. */ } },
+        stopVoice,
         play(id,cue,voice) {
-            try { return !!schedule(id,[[0,cue]],voice,true); } catch { return false; }
+            // Critical cues preempt both active and queued commentary, even with
+            // no voice selected and when a tone is the only available fallback.
+            stopVoice();
+            const marker = {};
+            criticalCue = marker;
+            const scheduled = schedule(id,[[0,cue]],voice,{live:true,onComplete:() => {
+                if (criticalCue === marker) criticalCue = null;
+            }});
+            if (!scheduled) criticalCue = null;
+            return !!scheduled;
+        },
+        call(voice,cues) {
+            const clip = buffers.get(voice);
+            if (context?.state !== "running" || !clip || criticalCue || currentVoice || currentChatter ||
+                !Array.isArray(cues) || !cues.length || cues.length > 6 ||
+                !cues.every(cue => clip.durations.has(cue))) return false;
+            let offset = 0;
+            const sequence = cues.map(cue => {
+                const entry = [offset,cue];
+                offset += clip.durations.get(cue) + .055;
+                return entry;
+            });
+            let cancel;
+            cancel = schedule(null,sequence,voice,{voiceOnly:true,onComplete:() => {
+                if (currentChatter === cancel) currentChatter = null;
+            }});
+            currentChatter = cancel;
+            return !!cancel;
         },
         preview(id,voice) {
             try { return schedule(id,preview,voice); } catch { return null; }

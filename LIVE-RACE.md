@@ -26,3 +26,15 @@ the controlling device and aren't sent to Live standings. All audio is original:
 oscillator effects plus the original calls synthesized with CMU Flite. Rebuild
 the voice assets with `python tools/build-race-voices.py`; FFmpeg needs Flite
 and libmp3lame.
+
+### Live pit radio
+
+With an announcer enabled, listen for lead changes, one minute remaining
+(on longer heats), 30 and 10 seconds, and the checkered flag. Action Hero is
+an original gravelly announcer. The console displays the new leader's name;
+the voice cue says “New race leader.” A likely final lap is an estimate from
+the leader's last three laps, not a guarantee or a change to scoring.
+
+Pit-lane banter is optional and stays on the controlling device. The radio
+picks an eligible non-leader and a playful line at random, with spacing and
+a per-heat cap. Race calls take priority over jokes.

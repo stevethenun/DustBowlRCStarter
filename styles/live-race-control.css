@@ -37,3 +37,7 @@ label.control-option { display: flex; align-items: center; gap: 9px; margin-bloc
 
 .control-announcer { margin-top: 10px; }
 #control-announcer { max-width: 22rem; }
+
+.control-radio { display: flex; align-items: baseline; gap: .4rem .75rem; flex-wrap: wrap; margin-block: 10px; padding: .6rem .75rem; border-left: 3px solid var(--amber); background: #151618; color: var(--paper); }
+.control-radio-label { font: 800 .72rem/1.35 var(--mono); letter-spacing: .12em; color: var(--amber); }
+.control-option small { color: var(--muted); }

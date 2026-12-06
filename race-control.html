@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/styles/live-race-control.css">
   <script src="/js/race-app.js" defer></script>
   <script src="/js/race-sounds.js" defer></script>
+  <script src="/js/race-calls.js" defer></script>
   <script src="/js/live-race-control.js" defer></script>
 </head>
 <body>
@@ -78,8 +79,10 @@
                 <option value="track">Track Announcer</option>
                 <option value="rig">Big Rig</option>
                 <option value="droid">Pit Droid</option>
+                <option value="action">Action Hero</option>
                 <option value="off">Off (sound effects only)</option>
               </select>
+              <label class="control-option"><input type="checkbox" name="banter" checked> Pit-lane banter <small>(occasional jokes)</small></label>
               <p class="status" id="control-sound-status" role="status"></p>
             </section>
             <p class="control-help">Keep this screen open and in the foreground for the best audio. One phone controls the heat; others can watch <a href="/live.html">Live standings</a>.</p>
@@ -104,6 +107,7 @@
           <p class="status" id="control-sync" role="status"></p>
           <button type="button" class="quiet" id="control-retry" hidden>Retry sync</button>
         </div>
+        <p class="control-radio status" id="control-radio"><span class="control-radio-label" aria-hidden="true">PIT RADIO</span> <span id="control-radio-call" role="status">Waiting for the start</span></p>
         <p class="control-help" id="control-instructions"></p>
         <div class="control-drivers" id="control-driver-cards" aria-label="Driver laps"></div>
         <div class="control-actions">

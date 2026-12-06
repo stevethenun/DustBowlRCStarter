@@ -17,6 +17,14 @@
     const previewButton = el("control-test-sound");
     const soundStatus = el("control-sound-status");
     const audio = window.DustBowlSounds;
+    const calls = window.DustBowlCalls;
+    const radioStatus = el("control-radio-call");
+    const banter = form.elements.namedItem("banter");
+    const banterKey = "dustbowl.pit-banter.v1";
+    try { banter.checked = localStorage.getItem(banterKey) !== "off"; } catch {}
+    banter.addEventListener("change",()=>{
+        try { localStorage.setItem(banterKey,banter.checked ? "on" : "off"); } catch {}
+    });
     const announcer = el("control-announcer");
     soundPack.value = audio?.load() ?? "voice";
     let voicePreference = audio?.loadVoice();
@@ -96,8 +104,8 @@
     }
     function snapshot(value) {
         const elapsedMs = elapsed(value);
-        const standings = value.drivers.map(({name,laps,bestMs,lastMs,totalMs}) => ({name,laps,bestMs,lastMs,totalMs}));
-        standings.sort((a,b) => b.laps-a.laps || a.totalMs-b.totalMs);
+        const standings = calls.order(value.drivers).map(({name,laps,bestMs,lastMs,totalMs}) =>
+            ({name,laps,bestMs,lastMs,totalMs}));
         return {state:value.state,elapsedMs,remainingMs:value.durationMs-elapsedMs,standings};
     }
     async function publish() {
@@ -175,6 +183,8 @@
         driver.laps++;
         driver.totalMs = stamp;
         driver.lastMs = lapMs;
+        driver.recent.push(lapMs);
+        if (driver.recent.length > 3) driver.recent.shift();
         driver.bestMs = driver.bestMs === null ? lapMs : Math.min(driver.bestMs,lapMs);
         return true;
     }
@@ -206,9 +216,12 @@
         value.stoppedAt = at;value.state = state;
         releaseWakeLock();
         if (state === "finished") {
+            const winner = calls.order(value.drivers)[0];
+            updateText(radioStatus,winner?.laps > 0 ? "Checkered flag. " + winner.name + " wins!" : "Checkered flag. No laps recorded.");
             audio?.play(value.soundPack,"finish",value.voice);
         } else {
             audio?.stopVoice();
+            updateText(radioStatus,"Heat canceled");
         }
         draw(value);
         void publish();
@@ -222,6 +235,7 @@
             if (n <= 0) {
                 value.state = "running";
                 audio?.play(value.soundPack,"go",value.voice);
+                updateText(radioStatus,"Go!");
                 void publish();
             } else if (n !== value.lastCountdown) {
                 value.lastCountdown = n;
@@ -243,13 +257,13 @@
                 finish(value,"finished",value.durationMs);
                 return;
             }
-            if (left <= 10000 && !value.warned10) {
-                value.warned10 = true;
-                value.warned30 = true;
-                audio?.play(value.soundPack,"ten",value.voice);
-            } else if (left <= 30000 && value.durationMs > 35000 && !value.warned30) {
-                value.warned30 = true;
-                audio?.play(value.soundPack,"thirty",value.voice);
+            if (!document.hidden) {
+                const call = calls.next(value.radio,value.drivers,ran,value.durationMs,value.banter);
+                if (call) {
+                    updateText(radioStatus,call.label);
+                    if (call.type === "warning") audio?.play(value.soundPack,call.cues[0],value.voice);
+                    else audio?.call?.(value.voice,call.cues);
+                }
             }
         }
         draw(value,time);
@@ -280,7 +294,7 @@
         const title = clean(fields.get("title"));
         if (!title) throw new Error("Enter a race or heat name.");
         return {title,category:clean(fields.get("category")),mode:fields.get("mode"),durationMs:duration*1000,
-            names,voice:announcer.value,soundPack:audio?.normalize(fields.get("soundPack")) ?? "voice"};
+            names,banter:fields.has("banter"),voice:announcer.value,soundPack:audio?.normalize(fields.get("soundPack")) ?? "voice"};
     }
     form.addEventListener("submit",async event => {
         event.preventDefault();
@@ -301,8 +315,8 @@
             const value = {
                 ...options,id:result.race.id,token:result.token,state:"countdown",
                 goAt:performance.now() + COUNTDOWN,stoppedAt:0,lastRequest:0,
-                lastCountdown:null,terminalSent:false,lost:false,retry:false,warned10:false,warned30:false,
-                drivers:options.names.map((name,i) => ({name,laps:0,bestMs:null,lastMs:null,totalMs:0,
+                lastCountdown:null,terminalSent:false,lost:false,retry:false,radio:calls.newRadio(),
+                drivers:options.names.map((name,i) => ({name,laps:0,bestMs:null,lastMs:null,totalMs:0,recent:[],
                     nextDemo:2500+Math.floor(Math.random()*2300)+i*80}))
             };
             heat = value;
@@ -311,6 +325,7 @@
             updateText(el("control-category"),value.category || "No class set");
             updateText(el("control-mode-label"),value.mode === "demo" ? "DEMO / SIMULATED LAPS" : "MANUAL / TAP TO COUNT LAPS");
             showSync("Connecting to the live board…");
+            updateText(radioStatus,"Waiting for the start");
             createCards(value);draw(value);
             el("control-race-name").focus({preventScroll:true});panel.scrollIntoView({block:"start"});
             void takeWakeLock(value);
@@ -377,6 +392,7 @@
     });
     document.addEventListener("visibilitychange",()=>{
         if (document.hidden && preview) stopPreview();
+        if (document.hidden && active(heat)) audio?.stopVoice();
         if (!document.hidden && active(heat)) { void takeWakeLock(heat);heartbeat(); }
     });
     window.addEventListener("pagehide",()=>{ if (preview) stopPreview(); });
