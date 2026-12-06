@@ -16,8 +16,8 @@ Open **Bluetooth check** on the Android controller and use the browser's chooser
 
 Voice countdown is the default. Dirt Kart 16 plays three short pulses and a
 longer GO pulse. The other sound packs are Stock Beeps, Galaxy Lawn Mower,
-and Final Boss: The Curb. Pick Track Announcer, Big Rig, Pit Chief, or Action Hero with any
-pack; choose Off for effects alone with the non-voice packs. If the selected
+and Final Boss: The Curb. Pick Track Announcer, Big Rig, Pit Chief, Action Hero, or
+Squeaky McThrottle with any pack; choose Off for effects alone with the non-voice packs. If the selected
 voice is not ready, Voice countdown uses stock tones rather than missing a cue.
 
 Preview plays the cues without claiming the controller or publishing a heat.
@@ -32,7 +32,8 @@ only the audio files, with no voice API, keys or live service. See
 
 With an announcer enabled, listen for lead changes, one minute remaining
 (on longer heats), 30 and 10 seconds, and the checkered flag. Action Hero is
-an original gravelly announcer. The console displays the new leader's name;
+a deep, punchy announcer; Squeaky McThrottle is a high-pitched cartoon voice.
+Both are original styles. The console displays the new leader's name;
 the voice cue says “New race leader.” A likely final lap is an estimate from
 the leader's last three laps, not a guarantee or a change to scoring.
 

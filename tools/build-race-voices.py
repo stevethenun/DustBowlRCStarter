@@ -4,6 +4,7 @@ Use Python 3 with kokoro-onnx, NumPy and FFmpeg/libmp3lame. Download
 kokoro-v1.0.int8.onnx and voices-v1.0.bin from kokoro-onnx's
 model-files-v1.0 release, then run:
     python tools/build-race-voices.py /path/to/model.onnx /path/to/voices.bin
+Add --voice squeaky or --voice action to regenerate only that character.
 
 Only the rendered clips are deployed. Older sprites are kept for open tabs.
 """
@@ -33,8 +34,17 @@ VOICES = {
     "track": ("af_heart", "en-us", 1.07),
     "rig": ("am_onyx", "en-us", 1.04),
     "droid": ("bf_emma", "en-gb", 1.05),  # The old Pit Droid ID now maps to Pit Chief.
-    "action": ("am_fenrir", "en-us", 1.08),
+    "action": ("am_fenrir", "en-us", 1.03),
+    "squeaky": ("af_heart", "en-us", 1.10),
 }
+
+# Original character treatments: keep the words clear while shifting pitch and
+# formants, not just playback speed. No reference recordings are used.
+CHARACTERS = {
+    "action": "asetrate=19000,aresample=24000,atempo=1.32,highpass=f=58,equalizer=f=160:t=q:w=1.2:g=2.5,acompressor=threshold=0.13:ratio=2.6:attack=6:release=70,lowpass=f=8800",
+    "squeaky": "asetrate=35150,aresample=24000,atempo=0.79,highpass=f=150,lowpass=f=9200",
+}
+
 
 def raw(args, data=None):
     return subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *args],
@@ -49,13 +59,13 @@ def trim(samples):
     return samples[max(0, audible[0] - 240): audible[-1] + 600]
 
 
-def phrase(engine, voice, lang, speed, text):
+def phrase(engine, key, voice, lang, speed, text):
     wave, sample_rate = engine.create(text, voice=voice, speed=speed, lang=lang)
     if sample_rate != RATE:
         raise ValueError(f"Unexpected Kokoro sample rate: {sample_rate}")
     pcm = (np.clip(wave,-1,1)*32767).astype("<i2").tobytes()
     samples = trim(array("h", raw(["-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-",
-                                    "-af", "highpass=f=65,lowpass=f=10000",
+                                    "-af", CHARACTERS.get(key,"highpass=f=65,lowpass=f=10000"),
                                     "-f", "s16le", "-"], pcm)))
     # Leave a clean boundary between slots, including on decoders with MP3 priming.
     # Keep the four start cues short enough to finish ahead of the next count.
@@ -79,6 +89,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model")
     parser.add_argument("voices")
+    parser.add_argument("--voice", action="append", choices=tuple(VOICES))
     args = parser.parse_args()
     options = ort.SessionOptions()
     options.intra_op_num_threads = 3
@@ -88,8 +99,11 @@ def main():
     out = Path(__file__).resolve().parents[1] / "audio"
     out.mkdir(exist_ok=True)
     for key, (voice, lang, speed) in VOICES.items():
-        clips = [phrase(engine,voice,lang,speed,text) for text in CUES]
-        target = out / f"race-voice-{key}-v3.mp3"
+        if args.voice and key not in args.voice:
+            continue
+        clips = [phrase(engine,key,voice,lang,speed,text) for text in CUES]
+        version = "v4" if key in CHARACTERS else "v3"
+        target = out / f"race-voice-{key}-{version}.mp3"
         raw(["-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "-",
              "-map_metadata", "-1", "-c:a", "libmp3lame", "-q:a", "6", str(target)],
             b"".join(clip for clip, _ in clips))

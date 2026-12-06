@@ -36,7 +36,7 @@
         ...Array.from({length:15}, (_,index) => "p" + (index+2)),
         ...Array.from({length:8}, (_,index) => "j" + index)];
     const slots = Object.fromEntries(slotNames.map((cue,index) => [cue,index]));
-    const voiceNames = new Set(["track","rig","droid","action"]);
+    const voiceNames = new Set(["track","rig","droid","action","squeaky"]);
     const packKey = "dustbowl.race-sound-pack.v2";
     const voiceKey = "dustbowl.race-announcer.v1";
     const normalize = id => Object.hasOwn(packs,id) ? id : "voice";
@@ -53,7 +53,8 @@
         if (!Audio) return Promise.resolve();
         const task = (async () => {
             context ||= new Audio();
-            const file = await fetch("/audio/race-voice-" + id + "-v3.mp3");
+            const edition = id === "action" || id === "squeaky" ? "v4" : "v3";
+            const file = await fetch("/audio/race-voice-" + id + "-" + edition + ".mp3");
             if (!file.ok) throw new Error("Announcer file unavailable.");
             const buffer = await context.decodeAudioData(await file.arrayBuffer());
             buffers.set(id,{buffer,durations:measureClips(buffer)});
