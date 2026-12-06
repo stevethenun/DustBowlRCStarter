@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121315"><title>Race Calendar | Dust Bowl RC</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/images/dust-bowl-icon-favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/dust-bowl-icon-apple-touch.png">
+  <link rel="stylesheet" href="/styles/trackside.css"><link rel="stylesheet" href="/styles/club-calendar.css">
+  <link rel="manifest" href="/race-app.json"><script src="/js/race-app.js" defer></script>
+  <script src="/js/club-calendar.js" defer></script>
+</head>
+<body class="calendar-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast"><div class="site-width mast-inner">
+  <a href="/" class="brand" aria-label="Dust Bowl RC home"><img class="club-brand-mark" src="/images/dust-bowl-club-mark.webp" width="180" height="153" alt=""><span><strong>DUST BOWL <em>RC</em></strong><small>THE CLUBHOUSE</small></span></a>
+  <nav aria-label="Clubhouse"><a href="/">Race days</a><a href="/calendar.html" aria-current="page">Calendar</a><a href="/pit-board.html">Pit board</a><a href="/upload.html">Race control</a><form method="post" action="/logout"><button class="quiet" type="submit">Sign out</button></form></nav>
+</div></header>
+<main id="main">
+  <section class="splash compact"><div class="site-width splash-inner"><div class="splash-copy"><p class="eyebrow"><span></span> CLUBHOUSE / THE SCHEDULE</p><h1>Race <em>Calendar.</em></h1><p class="splash-sub">Find the next green flag or look back at a race day.</p></div></div><div class="checker" aria-hidden="true"></div></section>
+  <div class="site-width content calendar-stack">
+    <section class="panel next-race" aria-labelledby="next-heading">
+      <div><p class="eyebrow">ON THE GRID</p><h2 id="next-heading">Next race</h2></div>
+      <div id="next-race"><p>Checking the schedule…</p></div>
+    </section>
+    <div class="calendar-layout">
+      <section class="panel calendar-grid-panel" aria-labelledby="calendar-month">
+        <div class="cal-toolbar">
+          <div><p class="eyebrow">RACE DAYS</p><h2 id="calendar-month" aria-live="polite">Calendar</h2></div>
+          <div class="cal-controls" aria-label="Choose calendar month">
+            <button type="button" class="quiet" id="cal-prev" aria-label="Previous month">←</button>
+            <button type="button" class="quiet" id="cal-today">Today</button>
+            <button type="button" class="quiet" id="cal-next" aria-label="Next month">→</button>
+          </div>
+        </div>
+        <table class="club-cal" aria-labelledby="calendar-month">
+          <thead><tr><th scope="col" abbr="Sunday">Su</th><th scope="col" abbr="Monday">Mo</th><th scope="col" abbr="Tuesday">Tu</th><th scope="col" abbr="Wednesday">We</th><th scope="col" abbr="Thursday">Th</th><th scope="col" abbr="Friday">Fr</th><th scope="col" abbr="Saturday">Sa</th></tr></thead>
+          <tbody id="cal-grid"></tbody>
+        </table>
+        <ul class="cal-legend" aria-label="Calendar markers"><li><span class="cal-dot upcoming"></span> Scheduled</li><li><span class="cal-dot results"></span> Results</li><li><span class="cal-dot changed"></span> Rainout / canceled</li></ul>
+        <p class="status" id="cal-status" role="status"></p>
+      </section>
+      <section class="panel day-agenda" aria-labelledby="agenda-heading">
+        <p class="eyebrow">DAY DETAILS</p><h2 id="agenda-heading" aria-live="polite">Race day</h2><div id="day-agenda"><p>Pick a date to see what’s on.</p></div>
+        <button type="button" class="button outline" id="new-event">Add event</button>
+      </section>
+    </div>
+    <details class="panel schedule-editor" id="schedule-editor">
+      <summary>Edit the club schedule</summary>
+      <p>Signed-in club members can add, edit, or mark events as rained out. Times are Central.</p>
+      <form id="schedule-form">
+        <div class="schedule-fields">
+          <label class="wide">Event name <input name="title" maxlength="100" required autocomplete="off" placeholder="Saturday Dirt Night"></label>
+          <label>Date <input name="date" type="date" min="2000-01-01" max="2099-12-31" required></label>
+          <label>Start time (optional) <input name="time" type="time"></label>
+          <label class="wide">Location (optional) <input name="location" maxlength="100" autocomplete="off" placeholder="Track or meeting spot"></label>
+          <label>Classes (comma-separated, optional) <input name="classes" maxlength="600" autocomplete="off" placeholder="2WD Brushed, Open"></label>
+          <label>Status <select name="status" aria-label="Status"><option value="scheduled">Scheduled</option><option value="rainout">Rainout</option><option value="cancelled">Canceled</option></select></label>
+          <label class="wide">Notes (optional) <textarea name="note" maxlength="450" rows="3" placeholder="Gates open at noon."></textarea></label>
+        </div>
+        <div class="schedule-actions"><button type="submit" class="button" disabled id="schedule-save">Save event</button><button type="button" class="button outline" id="schedule-reload" hidden>Reload schedule</button><button type="button" class="button outline" id="schedule-reset" hidden>Start a new event</button></div>
+        <p class="status" id="schedule-status" role="status"></p>
+      </form>
+    </details>
+  </div>
+</main>
+<footer class="site-width site-foot"><span>DUST BOWL RC CLUB</span><span>OFF THE PAVEMENT. ON THE THROTTLE.</span></footer>
+</body></html>

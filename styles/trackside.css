@@ -42,3 +42,12 @@ label{display:block;margin:0 0 6px;color:var(--paper);font-weight:760;font-size:
 @media (max-width: 760px) { .club-brand-mark { width: 46px; } }
 @media (max-width: 370px) { .club-pit-logo { width: 92px; margin-left: .6rem; } }
 .home .pit-panel { display: flow-root; }
+
+/* Keep the extra club pages in reach on narrow phones. */
+.mast nav { flex-wrap: wrap; row-gap: 0; }
+.weekend-link a { display: inline-block; margin-top: .8rem; text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 500px) { .mast nav { column-gap: 11px; justify-content: flex-start; } .mast nav form { margin-left: auto; } }
+.skip:not(:focus) { clip-path: inset(50%); }
+@media (max-width: 420px) {
+  .mast nav form { position: absolute; top: 11px; right: 15px; margin: 0; }
+}

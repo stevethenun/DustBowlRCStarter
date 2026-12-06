@@ -1,0 +1,49 @@
+.calendar-page .mast nav{flex-wrap:wrap;gap:6px 14px;justify-content:flex-start}
+.calendar-page .mast nav a{white-space:nowrap}
+.calendar-stack{display:grid;gap:20px}
+.next-race{display:grid;grid-template-columns:minmax(8rem,.4fr) minmax(0,1fr);gap:1rem;align-items:center;border-top-color:var(--red)}
+.next-race h2{margin-bottom:0}
+.next-race .next-date{font:800 .8rem var(--mono);color:var(--amber);letter-spacing:.04em}
+.next-race .next-name{display:block;color:var(--paper);font-weight:850;font-size:1.23rem;overflow-wrap:anywhere}
+.next-race .next-name:hover,.agenda-entry a:not(.button):hover{text-decoration:underline}
+.calendar-layout{display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);gap:20px;align-items:start}
+.cal-toolbar{display:flex;gap:.4rem 1rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:.85rem}
+.cal-toolbar h2,.day-agenda h2{font-size:clamp(1.55rem,3.2vw,2.6rem);margin-bottom:0}
+.cal-controls{display:flex;gap:.35rem}
+.cal-controls button{min-height:42px;min-width:43px;padding-inline:.55rem}
+.club-cal{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:3px;margin-inline:-3px;width:calc(100% + 6px)}
+.club-cal th{padding:.42rem 0;text-align:center;border:0;background:transparent}
+.club-cal td{padding:0;vertical-align:top;border:0}
+.club-cal button{position:relative;display:grid;place-content:center;justify-items:center;gap:4px;width:100%;min-height:clamp(42px,7vw,64px);padding:.28rem 0;background:#101113;border:1px solid #434245;border-radius:4px;color:var(--paper);font-weight:820;font-variant-numeric:tabular-nums}
+.club-cal button:hover{border-color:var(--amber)}
+.club-cal button[aria-pressed=true]{background:#322619;border-color:var(--amber);box-shadow:inset 0 -2px var(--amber)}
+.club-cal button[aria-current=date] .day-number{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.15em;color:var(--amber)}
+.cal-markers{display:flex;gap:2px;min-height:7px;align-items:center}
+.cal-dot{display:inline-block;width:7px;height:7px;border-radius:50%}
+.cal-dot.upcoming{background:var(--amber)}
+.cal-dot.results{background:#83cbd9}
+.cal-dot.changed{background:#f4957b}
+.cal-legend{display:flex;gap:.35rem 1rem;flex-wrap:wrap;list-style:none;padding:0;margin:.9rem 0 0;color:var(--muted);font-size:.8rem}
+.cal-legend .cal-dot{margin-right:.24rem}
+.day-agenda .button{margin-top:.75rem}
+.day-agenda #day-agenda{display:grid;gap:.7rem;margin-top:.7rem}
+.agenda-entry{padding:.78rem;border:1px solid #49464a;border-radius:5px;min-width:0;overflow-wrap:anywhere}
+.agenda-entry h3{font-size:1.12rem;color:var(--paper)}
+.agenda-entry a:not(.button){color:#fbd489}
+.agenda-entry .agenda-kind{font:800 .72rem var(--mono);text-transform:uppercase;letter-spacing:.075em;color:#83cbd9;margin-bottom:.24rem}
+.agenda-entry .agenda-kind.scheduled{color:var(--amber)}
+.agenda-entry .agenda-kind.changed{color:#f4957b}
+.agenda-entry .agenda-note{white-space:pre-wrap;margin-top:.3rem}
+.agenda-actions{display:flex;flex-wrap:wrap;gap:.4rem}
+.agenda-actions .button{font-size:.84rem;min-height:42px;padding:.55rem .75rem}
+.schedule-editor summary{font-weight:850;cursor:pointer;color:var(--amber);font-size:1.15rem}
+.schedule-editor[open] summary{margin-bottom:.4rem}
+.schedule-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem .8rem;margin-top:1rem}
+.schedule-fields label{display:grid;gap:.34rem;align-content:start;min-width:0}
+.schedule-fields .wide{grid-column:1 / -1}
+.schedule-fields textarea{width:100%;border:1px solid #626162;border-radius:5px;color:var(--paper);background:#121315;font:inherit;padding:10px 12px;resize:vertical}
+.schedule-actions{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.6rem}
+@media(max-width:760px){.calendar-layout{grid-template-columns:1fr;gap:14px}.calendar-stack{gap:14px}.next-race{grid-template-columns:1fr;gap:.45rem}.calendar-page .mast-inner{display:grid;justify-content:stretch}.calendar-page .mast nav{gap:3px 12px}}
+@media(max-width:400px){.schedule-fields{grid-template-columns:1fr}.cal-controls button{min-width:39px}.club-cal{border-spacing:2px;margin-inline:-2px;width:calc(100% + 4px)}}
+.google-draft-note{font-size:.79rem;margin-top:.5rem}
+#cal-status:empty{display:none}

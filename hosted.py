@@ -18,6 +18,7 @@ from urllib.parse import quote
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, unquote, parse_qs
+import club_state
 
 ROOT = Path(__file__).resolve().parent
 GITHUB_REPO = os.environ.get("RACE_DATA_REPO", "").strip()
@@ -521,6 +522,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/race-details":
             self.race_details(parse_qs(urlsplit(self.path).query))
             return
+        if path in ("/api/club-schedule", "/api/pit-board"):
+            self.club_document("schedule" if path.endswith("club-schedule") else "pit")
+            return
         if path == "/data/races.json":
             try:
                 self.reply(200,load_index(include_details=True))
@@ -544,7 +548,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
         if path == "/":
             path = "/index.html"
-        allowed = path in ("/index.html","/raceday.html","/upload.html") or path.startswith(("/styles/","/js/","/images/","/data/results/"))
+        allowed = path in ("/index.html","/raceday.html","/upload.html","/calendar.html","/pit-board.html") or path.startswith(("/styles/","/js/","/images/","/data/results/"))
         target = (ROOT / path.lstrip("/")).resolve()
         if not allowed or ROOT not in target.parents or target.suffix.lower() not in MIME or not target.is_file():
             self.reply(404,{"error":"Not found"})
@@ -585,6 +589,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/race-details":
             self.race_details(parse_qs(urlsplit(self.path).query), write=True)
+            return
+        if path in ("/api/club-schedule", "/api/pit-board"):
+            self.club_document("schedule" if path.endswith("club-schedule") else "pit", write=True)
             return
         if path == "/api/race-photos":
             self.photo_write(parse_qs(urlsplit(self.path).query))
@@ -635,6 +642,47 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error":str(exc)})
         except StorageError as exc:
             self.reply(503, {"error":str(exc)})
+
+    def club_document(self, key, write=False):
+        header = "X-DustBowl-Schedule" if key == "schedule" else "X-DustBowl-Pit"
+        if write and (self.headers.get("Sec-Fetch-Site") == "cross-site" or self.headers.get(header) != "1"
+                      or self.headers.get("Content-Type", "").split(";", 1)[0].strip() != "application/json"):
+            self.reply(403, {"error": "Make changes from the signed-in club page."})
+            return
+        try:
+            require_private()
+            if not write:
+                state, revision = club_state.read_state(github, GITHUB_BRANCH, key)
+                self.reply(200, {**state, "revision": revision})
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 12_000:
+                self.reply(413, {"error": "That club update is too large."})
+                return
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(payload, dict) or not isinstance(payload.get("revision"), str):
+                raise ValueError("Reload the page before saving.")
+            if key == "schedule":
+                def change(prior):
+                    return club_state.upsert_event(prior, payload.get("event"))
+            else:
+                from pit_board import validate_board
+                labels = validate_board(payload.get("board"))
+                def change(prior):
+                    previous = prior["board"]
+                    if all(previous.get(k) == v for k, v in labels.items()):
+                        return prior
+                    return {"board": {**labels, "updated": datetime.datetime.now(datetime.timezone.utc).isoformat()}}
+            result = club_state.mutate(github, GITHUB_BRANCH, key, payload["revision"], change)
+            self.reply(200, result)
+        except club_state.ClubConflict:
+            self.reply(409, {"error": "Someone else made a change. Reload the latest version before saving."})
+        except club_state.ClubEventMissing:
+            self.reply(404, {"error": "That event no longer exists."})
+        except (ValueError, UnicodeError, RecursionError) as exc:
+            self.reply(400, {"error": str(exc)})
+        except (StorageError, club_state.ClubDataError) as exc:
+            self.reply(503, {"error": str(exc)})
 
     def import_race(self):
         if not configured():

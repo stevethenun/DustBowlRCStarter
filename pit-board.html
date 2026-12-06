@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121315">
+  <title>Pit Board | Dust Bowl RC</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/images/dust-bowl-icon-favicon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/images/dust-bowl-icon-apple-touch.png">
+  <link rel="manifest" href="/race-app.json">
+  <link rel="stylesheet" href="/styles/trackside.css">
+  <link rel="stylesheet" href="/styles/pit-board.css">
+  <script src="/js/race-app.js" defer></script>
+  <script src="/js/pit-board.js" defer></script>
+</head>
+<body class="pit-board">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="mast">
+    <div class="site-width mast-inner">
+      <a href="/" class="brand" aria-label="Dust Bowl RC home">
+        <img class="club-brand-mark" src="/images/dust-bowl-club-mark.webp" width="180" height="153" alt="">
+        <span><strong>DUST BOWL <em>RC</em></strong><small>THE CLUBHOUSE</small></span>
+      </a>
+      <nav aria-label="Clubhouse">
+        <a href="/">Race days</a><a href="/calendar.html">Calendar</a>
+        <a href="/pit-board.html" aria-current="page">Pit board</a>
+        <a href="/upload.html">Race control</a>
+        <form method="post" action="/logout"><button class="quiet" type="submit">Sign out</button></form>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <section class="splash compact">
+      <div class="site-width splash-inner"><div class="splash-copy">
+        <p class="eyebrow"><span aria-hidden="true"></span> TRACKSIDE / RACE CONTROL</p>
+        <h1>Pit <em>Board</em></h1>
+        <p class="splash-sub">Know when to get to the line.</p>
+      </div></div>
+      <div class="checker" aria-hidden="true"></div>
+    </section>
+    <div class="site-width content pit-layout">
+      <div class="pit-controls">
+        <div><p class="pit-chip">Manual board</p><p class="pit-updated" id="pit-updated">Checking for updates…</p></div>
+        <button type="button" class="button outline" id="pit-display" aria-pressed="false">Big screen mode</button>
+      </div>
+      <div class="pit-grid">
+        <section class="panel pit-current" aria-labelledby="pit-current-title">
+          <p class="eyebrow">01 / ON THE TRACK</p>
+          <h2 id="pit-current-title">Now Racing</h2>
+          <p id="pit-current" class="pit-value">Loading…</p>
+        </section>
+        <section class="panel pit-next-panel" aria-labelledby="pit-next-title">
+          <p class="eyebrow">02 / GET READY</p>
+          <h2 id="pit-next-title">Up Next</h2>
+          <p id="pit-next" class="pit-value">Loading…</p>
+        </section>
+      </div>
+      <p id="pit-note" class="pit-note" hidden></p>
+      <p id="pit-board-status" role="status" class="status"></p>
+      <section class="panel pit-result" aria-labelledby="pit-result-title">
+        <div>
+          <p class="eyebrow">03 / CHECKERED FLAG</p>
+          <h2 id="pit-result-title">Latest posted result</h2>
+          <p id="pit-result-name">Checking the race archive…</p>
+          <p class="pit-result-help">From the latest uploaded race day, not a live timing feed.</p>
+        </div>
+        <a id="pit-result-link" class="button outline" href="/" hidden>View results <span aria-hidden="true">→</span></a>
+      </section>
+      <details class="panel pit-edit" id="pit-edit">
+        <summary>Update the pit board</summary>
+        <p>Club members can post the current and upcoming heats. Leave a field blank to clear it.</p>
+        <form id="pit-form">
+          <div class="pit-edit-grid">
+            <div><label for="pit-edit-current">Now Racing</label><input id="pit-edit-current" maxlength="100" placeholder="e.g. 2WD Brushed A-Main"></div>
+            <div><label for="pit-edit-next">Up Next</label><input id="pit-edit-next" maxlength="100" placeholder="e.g. Open A-Main"></div>
+          </div>
+          <label for="pit-edit-note">Pit note</label>
+          <textarea id="pit-edit-note" rows="3" maxlength="280" placeholder="e.g. Open drivers, get your trucks to tech."></textarea>
+          <div class="pit-actions">
+            <button type="submit" class="button" id="pit-save" disabled>Post board update</button>
+            <button type="button" class="button outline" id="pit-reload">Reload latest board</button>
+          </div>
+          <p id="pit-form-status" class="status" role="status"></p>
+        </form>
+      </details>
+    </div>
+  </main>
+  <footer class="site-width site-foot"><span>DUST BOWL RC CLUB</span><span>OFF THE PAVEMENT. ON THE THROTTLE.</span></footer>
+</body>
+</html>
