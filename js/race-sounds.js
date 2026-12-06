@@ -37,6 +37,7 @@
         ...Array.from({length:8}, (_,index) => "j" + index)];
     const slots = Object.fromEntries(slotNames.map((cue,index) => [cue,index]));
     const voiceNames = new Set(["track","rig","droid","action","squeaky"]);
+    const guestId = "archive-start";
     const packKey = "dustbowl.race-sound-pack.v2";
     const voiceKey = "dustbowl.race-announcer.v1";
     const normalize = id => Object.hasOwn(packs,id) ? id : "voice";
@@ -47,17 +48,20 @@
     const get = key => { try { return localStorage.getItem(key); } catch { return null; } };
     const put = (key,value) => { try { localStorage.setItem(key,value); } catch { /* Storage optional. */ } };
     function prepare(id) {
-        if (!voiceNames.has(id) || buffers.has(id)) return Promise.resolve();
+        if ((!voiceNames.has(id) && id !== guestId) || buffers.has(id)) return Promise.resolve();
         if (loading.has(id)) return loading.get(id);
         const Audio = window.AudioContext || window.webkitAudioContext;
         if (!Audio) return Promise.resolve();
         const task = (async () => {
             context ||= new Audio();
             const edition = id === "action" || id === "squeaky" ? "v4" : "v3";
-            const file = await fetch("/audio/race-voice-" + id + "-" + edition + ".mp3");
+            const file = await fetch(id === guestId ? "/audio/archive-schwarzenegger-we-can-do-it.mp3" :
+                "/audio/race-voice-" + id + "-" + edition + ".mp3");
             if (!file.ok) throw new Error("Announcer file unavailable.");
             const buffer = await context.decodeAudioData(await file.arrayBuffer());
-            buffers.set(id,{buffer,durations:measureClips(buffer)});
+            buffers.set(id,id === guestId
+                ? {buffer,durations:new Map([["go",buffer.duration]]),standalone:true}
+                : {buffer,durations:measureClips(buffer)});
         })().catch(()=>{}).finally(()=>loading.delete(id));
         loading.set(id,task);
         return task;
@@ -98,7 +102,7 @@
         const voice = context.createBufferSource();
         voice.buffer = clip.buffer;
         voice.connect(destination);
-        voice.start(start,slots[cue]*SLOT_SECONDS,duration);
+        voice.start(start,clip.standalone ? 0 : slots[cue]*SLOT_SECONDS,duration);
         return voice;
     }
 
@@ -114,10 +118,10 @@
         try { voice?.stop(); } catch { /* Already stopped. */ }
     }
 
-    function schedule(packId, timeline, voiceId, {live = false, voiceOnly = false, onComplete} = {}) {
+    function schedule(packId, timeline, voiceId, {live = false, voiceOnly = false, guest = false, onComplete} = {}) {
         if (context?.state !== "running") return null;
-        const clip = buffers.get(voiceId);
-        const pack = voiceOnly ? null : packs[packId] || (!clip ? packs.stock : null);
+        const announcer = buffers.get(voiceId);
+        const pack = voiceOnly ? null : packs[packId] || (!announcer ? packs.stock : null);
         const now = context.currentTime;
         const bus = context.createGain();
         const sources = [];
@@ -139,6 +143,7 @@
         try {
             bus.connect(context.destination);
             for (const [when,cue] of timeline) {
+                const clip = guest && cue === "go" ? buffers.get(guestId) || announcer : announcer;
                 const voice = clip && playVoice(clip,cue,now+when+(pack?.wave ? .035 : 0),bus);
                 if (voice) {
                     if (live) currentVoice = voice;
@@ -189,13 +194,15 @@
         saveVoice(id) { put(voiceKey,id); },
         hasVoice(id) { return buffers.has(id); },
         stopVoice,
-        play(id,cue,voice) {
+        prepareGuest: () => prepare(guestId),
+        hasGuest: () => buffers.has(guestId),
+        play(id,cue,voice,guest = false) {
             // Critical cues preempt both active and queued commentary, even with
             // no voice selected and when a tone is the only available fallback.
             stopVoice();
             const marker = {};
             criticalCue = marker;
-            const scheduled = schedule(id,[[0,cue]],voice,{live:true,onComplete:() => {
+            const scheduled = schedule(id,[[0,cue]],voice,{live:true,guest,onComplete:() => {
                 if (criticalCue === marker) criticalCue = null;
             }});
             if (!scheduled) criticalCue = null;
@@ -219,8 +226,8 @@
             currentChatter = cancel;
             return !!cancel;
         },
-        preview(id,voice) {
-            try { return schedule(id,preview,voice); } catch { return null; }
+        preview(id,voice,guest = false) {
+            try { return schedule(id,preview,voice,{guest}); } catch { return null; }
         },
         previewMs: 8050
     };

@@ -20,6 +20,15 @@
     const calls = window.DustBowlCalls;
     const radioStatus = el("control-radio-call");
     const banter = form.elements.namedItem("banter");
+    const guestStart = form.elements.namedItem("guestStart");
+    const guestKey = "dustbowl.archive-start.v1";
+    try { guestStart.checked = localStorage.getItem(guestKey) === "on"; } catch {}
+    if (guestStart.checked) void audio?.prepareGuest();
+    guestStart.addEventListener("change",()=>{
+        stopPreview();
+        try { localStorage.setItem(guestKey,guestStart.checked ? "on" : "off"); } catch {}
+        if (guestStart.checked) void audio?.prepareGuest();
+    });
     const banterKey = "dustbowl.pit-banter.v1";
     try { banter.checked = localStorage.getItem(banterKey) !== "off"; } catch {}
     banter.addEventListener("change",()=>{
@@ -234,7 +243,7 @@
             const n = Math.ceil((value.goAt - time) / 1000);
             if (n <= 0) {
                 value.state = "running";
-                audio?.play(value.soundPack,"go",value.voice);
+                audio?.play(value.soundPack,"go",value.voice,value.guestStart);
                 updateText(radioStatus,"Go!");
                 void publish();
             } else if (n !== value.lastCountdown) {
@@ -294,7 +303,7 @@
         const title = clean(fields.get("title"));
         if (!title) throw new Error("Enter a race or heat name.");
         return {title,category:clean(fields.get("category")),mode:fields.get("mode"),durationMs:duration*1000,
-            names,banter:fields.has("banter"),voice:announcer.value,soundPack:audio?.normalize(fields.get("soundPack")) ?? "voice"};
+            names,banter:fields.has("banter"),guestStart:fields.has("guestStart"),voice:announcer.value,soundPack:audio?.normalize(fields.get("soundPack")) ?? "voice"};
     }
     form.addEventListener("submit",async event => {
         event.preventDefault();
@@ -304,6 +313,7 @@
         stopPreview();
         void audio?.unlock();
         void audio?.prepare(options.voice);
+        if (options.guestStart) void audio?.prepareGuest();
         starting = true;
         const fieldset = form.querySelector("fieldset");
         fieldset.disabled = true;
@@ -353,7 +363,7 @@
     previewButton.addEventListener("click",async ()=>{
         if (starting || heat) return;
         if (preview) { stopPreview("Preview stopped.");return; }
-        const pack = soundPack.value, voice = announcer.value;
+        const pack = soundPack.value, voice = announcer.value, guest = guestStart.checked;
         const name = soundPack.selectedOptions[0].textContent;
         const failed = "Audio couldn’t start. Check your device audio; the visible countdown still works.";
         const sample = {cancel:null,timer:null};
@@ -362,14 +372,15 @@
         updateText(soundStatus,"Starting preview…");
         sample.timer = setTimeout(()=>{ if (preview === sample) stopPreview(failed); },2500);
         // Invoke resume directly from the tap to unlock phone audio.
-        const [unlocked] = await Promise.all([audio?.unlock(),audio?.prepare(voice)]);
+        const [unlocked] = await Promise.all([audio?.unlock(),audio?.prepare(voice),guest && audio?.prepareGuest()]);
         if (preview !== sample || heat || starting) return;
         clearTimeout(sample.timer);
-        sample.cancel = unlocked ? audio.preview(pack,voice) : null;
+        sample.cancel = unlocked ? audio.preview(pack,voice,guest) : null;
         if (!sample.cancel) { stopPreview(failed);return; }
         const missing = voice !== "off" && !audio.hasVoice(voice);
+        const guestNote = guest ? audio.hasGuest() ? " Real Arnold plays at go." : " Archive clip unavailable; using the normal go cue." : "";
         updateText(soundStatus,missing ? "Announcer unavailable. Previewing the tones instead." :
-            "Previewing " + name + (voice === "off" ? "" : " with " + announcer.selectedOptions[0].textContent) + ": 3–2–1, go, a warning, then finish.");
+            "Previewing " + name + (voice === "off" ? "" : " with " + announcer.selectedOptions[0].textContent) + ": 3–2–1, go, a warning, then finish." + guestNote);
         sample.timer = setTimeout(()=>{ if (preview === sample) stopPreview("Preview complete."); },audio.previewMs);
     });
     end.addEventListener("click",()=>{

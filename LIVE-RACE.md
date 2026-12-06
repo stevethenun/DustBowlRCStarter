@@ -42,6 +42,7 @@ picks an eligible non-leader and a playful line at random, with spacing and
 a per-heat cap. Race calls take priority over jokes.
 
 **Archive sound bites** contains manually playable, credited excerpts from a
-Creative Commons interview. Clips never play automatically, do not go to the
-spectator page, and stop if a preview or race starts. The original announcer
-voices still handle all race calls.
+Creative Commons interview. The soundboard clips do not go to the spectator page and stop if a preview or
+race starts. The optional **Real Arnold at GO** setting plays the unmodified
+words “We can do it” at green. It does not change the race clock, countdown,
+or warnings. If the clip fails to load, the normal go cue still plays.
