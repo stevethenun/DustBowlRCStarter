@@ -168,7 +168,110 @@ def login_page(message=""):
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#121315"><title>Clubhouse sign-in | Dust Bowl RC</title><link rel="icon" href="/images/club-flag.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles/trackside.css"></head><body class="login-page"><main class="login-layout"><section class="login-banner"><div><p class="eyebrow"><span></span> DUST BOWL RC CLUB</p><h1>DIRT.<br>DUST. <em>GO.</em></h1><p>Race results. Lap times. Bragging rights.</p></div></section><section class="login-panel"><div class="checker" aria-hidden="true"></div><div class="login-form"><div class="brand-mark"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="currentColor" d="M7 34V7h3v27H7Zm5-26c7-5 12 4 21-1v18c-9 5-14-4-21 1V8Z"/><path fill="#121315" d="M12 8q3-2 6-1v6q-3-1-6 1Zm6 5 6 2v6l-6-2Zm6-4 6 0v6h-6Zm6 12 3-2v6l-3 1Z"/></svg></div><p class="eyebrow">PADDOCK ACCESS</p><h2>Enter the clubhouse</h2><p>Use the club sign-in to get to the race archive.</p>""" + error + """<form method="post" action="/login"><label for="username">Club username</label><input id="username" name="username" autocomplete="username" value='""" + html.escape(USERNAME, quote=True) + """' required autocapitalize="none" spellcheck="false"><label for="password">Club password</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="button" type="submit">Sign in <span aria-hidden="true">→</span></button></form></div></section></main></body></html>
 """
 
+PHOTO_CAP = 12
+PHOTO_BYTES = 400 * 1024
+PHOTO_ID = re.compile(r"^[a-f0-9]{64}$")
+PHOTO_LOCK = threading.Lock()
+
+def photo_folder(race):
+    if not FILE_RE.fullmatch(race) or len(race) > 200:
+        raise ValueError("Choose a valid race day.")
+    return "/contents/race-photos/" + hashlib.sha256(race.encode()).hexdigest()
+
+def photo_ref():
+    return "?ref=" + quote(GITHUB_BRANCH, safe="")
+
+def photo_list(race):
+    folder = photo_folder(race)
+    require_private()
+    rows = github(folder + photo_ref(), missing=True) or []
+    return sorted((row["name"][:-4] for row in rows
+        if row.get("type") == "file" and row.get("name","").endswith(".jpg")
+        and PHOTO_ID.fullmatch(row["name"][:-4])), reverse=True)
+
+def photo_path(race, photo):
+    if not PHOTO_ID.fullmatch(photo):
+        raise ValueError("Invalid photo identifier.")
+    return photo_folder(race) + "/" + photo + ".jpg"
+
 class Handler(BaseHTTPRequestHandler):
+    def photo_get(self, query, image=False):
+        race = query.get("race",[""])[0]
+        photo = query.get("id",[""])[0]
+        try:
+            photo_folder(race)
+            if not configured():
+                self.reply(503, {"error":"Private photo storage is not connected.", "code":"photo_storage_unconfigured"})
+                return
+            if not image:
+                self.reply(200, {"photos":photo_list(race), "limit":PHOTO_CAP})
+                return
+            path = photo_path(race, photo)
+            require_private()
+            blob = github(path + photo_ref(), raw=True, missing=True)
+            if blob is None:
+                self.reply(404, {"error":"Photo not found."})
+            elif len(blob) > PHOTO_BYTES or not blob.startswith(b"\xff\xd8\xff"):
+                self.reply(404, {"error":"Invalid archived photo."})
+            else:
+                self.send_data(200, blob, "image/jpeg")
+        except ValueError as exc:
+            self.reply(400, {"error":str(exc)})
+        except StorageError as exc:
+            self.reply(503, {"error":str(exc)})
+
+    def photo_write(self, query):
+        if self.headers.get("Sec-Fetch-Site") == "cross-site" or self.headers.get("X-DustBowl-Photo") != "1":
+            self.reply(403, {"error":"Open the race-day gallery to make changes."})
+            return
+        race = query.get("race",[""])[0]
+        try:
+            photo_folder(race)
+            if not any(row.get("file") == race for row in load_index()):
+                self.reply(404, {"error":"Race day not found."})
+                return
+            if not configured():
+                self.reply(503, {"error":"Private photo storage is not connected."})
+                return
+            if query.get("action",[""])[0] == "remove":
+                photo = query.get("id",[""])[0]
+                path = photo_path(race, photo)
+                require_private()
+                row = github(path + photo_ref(), missing=True)
+                if not row:
+                    self.reply(404, {"error":"Photo not found."})
+                    return
+                github(path, method="DELETE", payload={"branch":GITHUB_BRANCH, "sha":row["sha"], "message":"Remove race-day photo"})
+                self.reply(200, {"removed":photo})
+                return
+            if self.headers.get("Content-Type","").split(";")[0] != "image/jpeg":
+                self.reply(415, {"error":"Expected a JPEG from the gallery uploader."})
+                return
+            length = int(self.headers.get("Content-Length","0"))
+            if not 0 < length <= PHOTO_BYTES:
+                self.reply(413, {"error":"Compressed photo is too large."})
+                return
+            blob = self.rfile.read(length)
+            if len(blob) != length or not blob.startswith(b"\xff\xd8\xff") or not blob.endswith(b"\xff\xd9"):
+                self.reply(400, {"error":"The photo is not a supported JPEG."})
+                return
+            photo = hashlib.sha256(blob).hexdigest()
+            with PHOTO_LOCK:
+                existing = photo_list(race)
+                if photo in existing:
+                    self.reply(200, {"id":photo, "duplicate":True})
+                    return
+                if len(existing) >= PHOTO_CAP:
+                    self.reply(409, {"error":"This gallery already has 12 photos. Remove one before adding another."})
+                    return
+                github(photo_path(race,photo), method="PUT", payload={"branch":GITHUB_BRANCH,
+                    "content":base64.b64encode(blob).decode("ascii"), "message":"Add race-day photo"})
+            self.reply(201, {"id":photo})
+        except ValueError as exc:
+            self.reply(400, {"error":str(exc)})
+        except StorageError as exc:
+            self.reply(503, {"error":str(exc)})
+
     def send_data(self, status, body, mime="application/json; charset=utf-8", extra=None):
         self.send_response(status)
         self.send_header("Content-Type", mime)
@@ -266,6 +369,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self.auth():
             return
+        if path in ("/api/race-photos", "/api/race-photo"):
+            self.photo_get(parse_qs(urlsplit(self.path).query), image=path.endswith("race-photo"))
+            return
         if path == "/data/races.json":
             try:
                 self.reply(200,load_index())
@@ -308,6 +414,9 @@ class Handler(BaseHTTPRequestHandler):
             self.redirect("/login", SESSION_COOKIE + "=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax")
             return
         if not self.auth():
+            return
+        if path == "/api/race-photos":
+            self.photo_write(parse_qs(urlsplit(self.path).query))
             return
         if urlsplit(self.path).path != "/api/upload":
             self.reply(404,{"error":"Not found"})
