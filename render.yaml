@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: dust-bowl-rc
+    runtime: python
+    plan: starter
+    region: oregon
+    branch: master
+    buildCommand: python -m py_compile hosted.py
+    startCommand: python hosted.py
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: CLUB_USERNAME
+        value: dustbowl
+      - key: CLUB_PASSWORD
+        generateValue: true
+      - key: DATA_DIR
+        value: /var/data
+    disk:
+      name: dust-bowl-race-data
+      mountPath: /var/data
+      sizeGB: 1
