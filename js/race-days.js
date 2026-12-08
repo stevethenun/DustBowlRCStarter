@@ -1,48 +1,112 @@
 "use strict";
-const raceDaySelect = document.getElementById("raceDaySelect");
-const viewRaceBtn = document.getElementById("viewRaceBtn");
-const raceStatus = document.getElementById("raceStatus");
-const archiveClass = document.getElementById("archive-class");
-let days = [];
+const PAGE_SIZE = 20;
+const fold = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+const monthLabel = new Intl.DateTimeFormat("en-US", {month:"long", year:"numeric", timeZone:"UTC"});
+const dayLabel = new Intl.DateTimeFormat("en-US", {weekday:"short", month:"short", day:"numeric", year:"numeric", timeZone:"UTC"});
+const stamp = day => new Date(day + "T12:00:00Z");
 
-function showDays() {
-    const prev = raceDaySelect.value;
-    const chosen = archiveClass.value;
-    const filtered = days.filter(day => !chosen ||
-        (day.classes || []).some(c => "class:" + RaceDetails.key(c) === chosen));
-    raceDaySelect.replaceChildren();
-    if (!filtered.length) raceDaySelect.add(new Option("No race days in this class", ""));
-    for (const day of filtered) {
-        const listed = (day.classes || []).join(" / ");
-        raceDaySelect.add(new Option(`${day.date} · ${day.title}${listed ? " · " + listed : ""}`, day.file));
-    }
-    if (filtered.some(day => day.file === prev)) raceDaySelect.value = prev;
-    viewRaceBtn.disabled = !raceDaySelect.value;
-    raceStatus.textContent = `${filtered.length} race ${filtered.length === 1 ? "entry" : "entries"} available.`;
+function filterArchive(entries, {query="", year="", month="", category=""}={}) {
+    const terms = fold(query).split(/\s+/).filter(Boolean);
+    return entries.filter(row => {
+        if ((year && !row.date.startsWith(year + "-")) || (month && !row.date.startsWith(month + "-"))) return false;
+        if (category && !(row.classes || []).some(c => fold(c) === category)) return false;
+        if (!terms.length) return true;
+        const day = stamp(row.date);
+        const haystack = fold([row.date, Number.isFinite(+day) ? dayLabel.format(day) : "",
+            row.title, ...(row.classes || []), ...(row.heatNames || [])].join(" "));
+        return terms.every(term => haystack.includes(term));
+    });
 }
 
-async function loadRaceDays() {
-    try {
-        const response = await fetch("/data/races.json", {cache:"no-store"});
-        if (!response.ok) throw new Error(`Race archive is unavailable (HTTP ${response.status}).`);
-        days = await response.json();
-        if (!Array.isArray(days) || !days.length) throw new Error("No race days found.");
-        const classes = RaceDetails.unique(days.flatMap(day => day.classes || []));
-        classes.forEach(c => archiveClass.add(new Option(c, "class:" + RaceDetails.key(c))));
-        document.getElementById("archive-filter").hidden = classes.length === 0;
-        showDays();
-    } catch (error) {
-        raceDaySelect.replaceChildren(new Option("No race days found", ""));
-        raceStatus.textContent = error.message;
-        viewRaceBtn.disabled = true;
+if (typeof module !== "undefined") module.exports = {filterArchive, PAGE_SIZE};
+if (typeof document !== "undefined") {
+    const byId = id => document.getElementById(id);
+    const select = byId("raceDaySelect"), view = byId("viewRaceBtn"), status = byId("raceStatus");
+    const search = byId("archive-search"), year = byId("archive-year"), month = byId("archive-month"), category = byId("archive-class");
+    const table = byId("race-table-wrap").querySelector("table"), pager = byId("archive-pages");
+    let entries = [], page = 0;
+    const action = new URLSearchParams(location.search).get("removed");
+    if (action === "day" || action === "race") byId("archive-action-status").textContent =
+        action === "day" ? "Race results for that date were removed." : "Race removed.";
+    function syncMonths() {
+        const chosen = month.value;
+        month.replaceChildren(new Option("All months",""));
+        [...new Set(entries.map(r => r.date.slice(0,7)))].filter(m => !year.value || m.startsWith(year.value))
+            .sort().reverse().forEach(m => month.add(new Option(monthLabel.format(stamp(m + "-01")),m)));
+        month.value = [...month.options].some(o => o.value === chosen) ? chosen : "";
     }
+    function href(file) {
+        let cls = [...category.options].find(o => o.value === category.value)?.text;
+        const params = new URLSearchParams({file});
+        if (cls && category.value) params.set("class","class:" + RaceDetails.key(cls));
+        return "/raceday.html?" + params;
+    }
+    function paint() {
+        const filtered = filterArchive(entries, {query:search.value,year:year.value,month:month.value,category:category.value});
+        const pages = Math.ceil(filtered.length / PAGE_SIZE);
+        page = Math.max(0, Math.min(page, pages-1));
+        const slice = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+        const previous = select.value;
+        select.replaceChildren(new Option(slice.length ? "Choose results…" : "No matching results",""));
+        for (const body of [...table.tBodies]) body.remove();
+        let date, group, body;
+        for (const row of slice) {
+            if (date !== row.date) {
+                date = row.date;
+                group = document.createElement("optgroup"); group.label = dayLabel.format(stamp(date)); select.append(group);
+                body = document.createElement("tbody");
+                const heading = document.createElement("tr"), label = document.createElement("th");
+                label.colSpan = 3; label.scope = "rowgroup"; label.textContent = group.label;
+                heading.className = "archive-day"; heading.append(label); body.append(heading); table.append(body);
+            }
+            group.append(new Option(row.title,row.file));
+            const tr = document.createElement("tr");
+            const title = document.createElement("td"); title.textContent = row.title;
+            const classes = document.createElement("td"); classes.textContent = (row.classes || []).join(", ") || "—";
+            const cell = document.createElement("td"), open = document.createElement("a");
+            open.href = href(row.file); open.textContent = "View"; open.setAttribute("aria-label","View " + row.title + " on " + row.date);
+            cell.append(open); tr.append(title,classes,cell); body.append(tr);
+        }
+        if (slice.some(r => r.file === previous)) select.value = previous;
+        view.disabled = !select.value;
+        byId("race-table-wrap").hidden = !slice.length;
+        pager.hidden = pages <= 1;
+        byId("archive-prev").disabled = page === 0;
+        byId("archive-next").disabled = page + 1 >= pages;
+        byId("archive-page").textContent = `Page ${page+1} of ${pages}`;
+        status.textContent = !entries.length ? "No race results have been saved yet." : !filtered.length ? "No results match these filters." :
+            `Showing ${page*PAGE_SIZE+1}–${page*PAGE_SIZE+slice.length} of ${filtered.length} saved ${filtered.length === 1 ? "entry" : "entries"}.`;
+    }
+    async function load() {
+        try {
+            const response = await fetch("/data/races.json", {cache:"no-store"});
+            if (!response.ok) throw new Error(`Race archive is unavailable (HTTP ${response.status}).`);
+            const data = await response.json();
+            if (!Array.isArray(data)) throw new Error("Couldn’t read the race archive.");
+            entries = data.filter(r => typeof r?.date === "string" && Number.isFinite(+stamp(r.date)) && r.file && r.title)
+                .sort((a,b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
+            [...new Set(entries.map(r => r.date.slice(0,4)))].sort().reverse().forEach(y => year.add(new Option(y,y)));
+            for (const c of new Map(RaceDetails.unique(entries.flatMap(r => r.classes || [])).map(c => [fold(c),c])).values()) {
+                category.add(new Option(c,fold(c)));
+            }
+            syncMonths();
+            byId("archive-filters").hidden = !entries.length;
+            paint();
+        } catch(error) {
+            select.replaceChildren(new Option("Race archive unavailable",""));
+            status.textContent = error.message;
+            view.disabled = true;
+        }
+    }
+    const resetPage = () => { page=0; paint(); };
+    year.addEventListener("change", () => { syncMonths(); resetPage(); });
+    month.addEventListener("change", resetPage);
+    category.addEventListener("change", resetPage);
+    search.addEventListener("input", resetPage);
+    byId("archive-clear").addEventListener("click", () => { search.value=year.value=category.value="";syncMonths();month.value="";resetPage(); });
+    byId("archive-prev").addEventListener("click", () => {page--;paint();});
+    byId("archive-next").addEventListener("click", () => {page++;paint();});
+    select.addEventListener("change", () => {view.disabled = !select.value;});
+    view.addEventListener("click", () => {if (select.value) location.href = href(select.value);});
+    load();
 }
-archiveClass.addEventListener("change", showDays);
-raceDaySelect.addEventListener("change", () => { viewRaceBtn.disabled = !raceDaySelect.value; });
-viewRaceBtn.addEventListener("click", () => {
-    if (!raceDaySelect.value) return;
-    const params = new URLSearchParams({file:raceDaySelect.value});
-    if (archiveClass.value) params.set("class", archiveClass.value);
-    location.href = "/raceday.html?" + params.toString();
-});
-loadRaceDays();

@@ -33,6 +33,8 @@ class FakeGithub:
                 content = base64.b64decode(payload["content"])
                 self.catalog = {"content":payload["content"], "sha":hashlib.sha256(content).hexdigest()}
             return copy.deepcopy(self.catalog)
+        if name.startswith("/git/trees/"):
+            return {"truncated": False, "tree": [{"type": "blob", "path": "race-results/" + f} for f in self.files]}
         if name == "/contents/race-results":
             return [{"type":"file", "name": f} for f in self.files]
         if name.startswith("/contents/race-results/"):
@@ -100,6 +102,91 @@ class TestRaceLabels(unittest.TestCase):
         cleared = self.request(endpoint, {"title":"","heats":{},"revision":saved["revision"]}, headers=meta_headers)
         self.assertEqual(cleared[1]["details"], {})
         self.assertEqual(self.remote.files[n], original)
+
+    def upload(self, *races):
+        status, payload = self.request("/api/upload", {"races":list(races)}, headers={
+            "Content-Type":"application/json", "X-DustBowl-Upload":"1"})
+        self.assertEqual(status, 201)
+        return payload["file"]
+
+    def admin(self, action, name, body=None, auth=True, origin=None):
+        headers = {"Content-Type":"application/json",
+                   "X-DustBowl-Delete" if action == "race-delete" else "X-DustBowl-Details":"1"}
+        if origin:
+            headers["Sec-Fetch-Site"] = origin
+        return self.request(f"/api/{action}?file={name}" + ("&results=1" if action == "race-details" else ""),
+                            body, auth=auth, headers=headers)
+
+    def test_removing_one_race_retains_raw_results_and_right_labels(self):
+        export = [sample_race("First", 18), sample_race("Second", 19), sample_race("Third", 20)]
+        name = self.upload(*export)
+        original = self.remote.files[name]
+        _, before = self.admin("race-details", name)
+        details = {"title":"Practice", "heats":{"0":{"name":"Keep First","category":"Open"},
+            "1":{"name":"Remove Second","category":"Removed Class"},"2":{"name":"Keep Third","category":"2WD"}}, "revision":before["revision"]}
+        _, saved = self.admin("race-details", name, details)
+        req = {"scope":"race","index":1,"revision":saved["revision"]}
+        self.assertEqual(self.admin("race-delete", name, req, auth=False)[0], 401)
+        self.assertEqual(self.admin("race-delete", name, req, origin="cross-site")[0], 403)
+        self.assertEqual(self.admin("race-delete", name, req, origin="same-site")[0], 403)
+        self.assertEqual(self.request("/api/race-delete?file="+name, req)[0], 403)
+        self.assertEqual(self.admin("race-delete", name, {**req,"index":True})[0], 400)
+        self.assertEqual(self.admin("race-delete", name, req), (200,{"remaining":2,"entryDeleted":False}))
+        self.assertEqual(self.admin("race-delete", name, req)[0],409)
+        status, after = self.admin("race-details", name)
+        self.assertEqual(status, 200)
+        self.assertEqual(after["raceData"]["races"], [export[0],export[2]])
+        self.assertEqual(after["details"]["heats"]["1"]["name"], "Keep Third")
+        self.assertEqual(self.request("/data/results/"+name)[1]["races"],[export[0],export[2]])
+        self.assertEqual(self.remote.files[name], original)
+        row = next(r for r in self.request("/data/races.json")[1] if r["file"] == name)
+        self.assertNotIn("Removed Class",row["classes"])
+        self.assertNotIn("Remove Second",row["heatNames"])
+        status, edited = self.admin("race-details", name, {"title":"Practice","heats":{
+             "1":{"name":"Third after edit","category":"Open"}}, "revision":after["revision"]})
+        self.assertEqual(status, 200)
+        self.assertEqual(self.admin("race-details",name)[1]["details"]["heats"]["1"]["name"],"Third after edit")
+        self.assertEqual(self.admin("race-delete",name,{"scope":"race","index":0,"revision":edited["revision"]})[0],200)
+        _, final = self.admin("race-details",name)
+        self.assertEqual(self.admin("race-delete",name,{"scope":"race","index":0,"revision":final["revision"]})[1]["entryDeleted"],True)
+        self.assertEqual(self.request("/data/results/"+name)[0],404)
+        self.assertNotIn(name,[r["file"] for r in self.request("/data/races.json")[1]])
+        status, _ = self.request("/api/upload", {"races":export}, headers={"Content-Type":"application/json","X-DustBowl-Upload":"1"})
+        self.assertEqual(status,400)
+
+    def test_removing_whole_day_keeps_other_dates_and_waits_for_current_confirmation(self):
+        a = self.upload(sample_race("Morning", 9))
+        b = self.upload(sample_race("Evening", 19))
+        c = self.upload({**sample_race("Other day", 20),"date":"2026-12-06T20:00:00-06:00"})
+        _, before = self.admin("race-delete",a)
+        self.assertEqual(before["entries"],2)
+        d = self.upload(sample_race("Late",21))
+        stale = {"scope":"day","date":before["date"],"revision":before["revision"]}
+        self.assertEqual(self.admin("race-delete",a,stale)[0],409)
+        _, plan = self.admin("race-delete",a)
+        self.assertEqual(self.admin("race-delete",a,{"scope":"day","date":plan["date"],"revision":plan["revision"]})[1]["entries"],3)
+        for name in (a,b,d):
+            self.assertEqual(self.request("/data/results/"+name)[0],404)
+            self.assertIn(name,self.remote.files)
+        self.assertEqual(self.request("/data/results/"+c)[0],200)
+        remaining = [r["file"] for r in self.request("/data/races.json")[1]]
+        self.assertIn(c,remaining)
+        self.assertIn("2026-07-04.json",remaining)
+
+    def test_bundled_races_can_be_removed_without_editing_source(self):
+        name = "2026-07-04.json"
+        _, plan = self.admin("race-delete", name)
+        self.assertEqual(self.admin("race-delete",name,{"scope":"day","date":plan["date"],"revision":plan["revision"]})[0],200)
+        self.assertEqual(self.request("/data/results/"+name)[0],404)
+        self.assertEqual(self.request("/data/results/2026-07-05.json")[0],200)
+        self.assertTrue((hosted.ROOT/"data"/"results"/name).is_file())
+
+    def test_more_than_one_thousand_uploads_can_be_listed(self):
+        for i in range(1105):
+            self.remote.files[f"2026-12-05--Club--{i:032x}.json"] = b"{}"
+        status, rows = self.request("/data/races.json")
+        self.assertEqual(status,200)
+        self.assertEqual(len(rows),1107)
 
 if __name__ == "__main__":
     unittest.main()

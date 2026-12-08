@@ -35,43 +35,96 @@ const raceLength = document.getElementById("raceLength");
 const leaderboardBody = document.querySelector("#heatTable tbody");
 const lapTimes = document.getElementById("lapTimes");
 
+const removePanel = document.getElementById("race-delete-panel");
+const deleteRace = document.getElementById("delete-selected-race");
+const deleteDay = document.getElementById("delete-race-day");
+const removalStatus = document.getElementById("race-delete-status");
+const removalDialog = document.getElementById("race-delete-dialog");
+let removing = false;
+let working = false;
+let pendingRemoval = null;
+
 async function loadRaceDay() {
+    const fileName = getRaceFileName();
     try {
-        const fileName = getRaceFileName();
         if (!/^[A-Za-z0-9_-]+\.json$/.test(fileName)) throw new Error("Invalid race file.");
-        const response = await fetch(`data/results/${encodeURIComponent(fileName)}`);
-
-        if (!response.ok) {
-            throw new Error(`Could not load data/results/${fileName}`);
-        }
-
-        raceDayData = await response.json();
-
-        if (!raceDayData.races || raceDayData.races.length === 0) {
-            throw new Error("No races found in this JSON file.");
-        }
-
         const requestedClass = new URLSearchParams(location.search).get("class") || "";
-        refreshHeats(requestedClass);
-        editorPanel.hidden = false;
-        detailStatus.textContent = "Loading saved details…";
-        const [details, classes] = await Promise.allSettled([RaceDetails.request(fileName), RaceDetails.available()]);
-        knownClasses = classes.status === "fulfilled" ? classes.value : [];
-        if (details.status === "fulfilled") {
-            labelState = details.value;
-            updateEditor();
-            refreshHeats(requestedClass, Number(classSelect.value));
-            detailStatus.textContent = "";
-        } else {
-            detailStatus.textContent = "Saved labels couldn’t load. Results are still available. Try Reload details.";
-        }
-    }
-    catch (error) {
-        raceName.innerText = "Race Failed To Load";
-        raceDescription.innerText = error.message;
-        console.error(error);
+        // Read labels and results together so an index never points at a different race.
+        const result = await RaceDetails.request(fileName, null, true);
+        raceDayData = result.raceData;
+        if (!raceDayData?.races?.length) throw new Error("This day has no saved results.");
+        labelState = {details:result.details, revision:result.revision};
+        editorPanel.hidden = !result.canManage;
+        removePanel.hidden = !result.canManage;
+        refreshHeats(requestedClass, Number(classSelect.value));
+        updateEditor();
+        detailStatus.textContent = "";
+        knownClasses = await RaceDetails.available();
+        if (!working && !removing) updateEditor();
+    } catch (error) {
+        raceDayData = null;
+        editorPanel.hidden = true;
+        removePanel.hidden = true;
+        raceName.textContent = "Results unavailable";
+        raceDescription.textContent = error.message + " Choose another date from the race archive.";
     }
 }
+
+function blockDeletion() {
+    deleteRace.disabled = removing || working || classSelect.value === "";
+    deleteDay.disabled = removing || working;
+}
+
+async function confirmRemoval(scope) {
+    if (removing || working || !raceDayData) return;
+    const index = Number(classSelect.value);
+    if (scope === "race" && (classSelect.value === "" || !raceDayData.races[index])) return;
+    removing = true;
+    blockDeletion();
+    removalStatus.textContent = scope === "day" ? "Checking saved results for this date…" : "";
+    try {
+        const plan = scope === "day" ? await RaceDetails.removal(getRaceFileName()) : null;
+        const name = scope === "day" ? plan.date : heatTitle(index);
+        document.getElementById("race-delete-title").textContent = scope === "day" ? "Delete whole day?" : "Delete this race?";
+        document.getElementById("race-delete-description").textContent = scope === "day" ?
+            `Remove all results from ${plan.entries} saved ${plan.entries === 1 ? "entry" : "entries"} grouped under ${name}. Photos and scheduled events will stay.` :
+            `Remove “${name}” from the archive. Other races on this date will stay.`;
+        document.getElementById("race-delete-confirm").textContent = scope === "day" ? "Delete whole day" : "Delete race";
+        pendingRemoval = scope === "day" ? {scope, revision:plan.revision, date:plan.date} : {scope, index, revision:labelState.revision};
+        removalStatus.textContent = "";
+        removalDialog.returnValue = "cancel";
+        removalDialog.showModal();
+    } catch(error) {
+        pendingRemoval = null;
+        removing = false;
+        blockDeletion();
+        removalStatus.textContent = error.message;
+    }
+}
+deleteRace.addEventListener("click", () => confirmRemoval("race"));
+deleteDay.addEventListener("click", () => confirmRemoval("day"));
+removalDialog.addEventListener("close", async () => {
+    const pending = pendingRemoval;
+    pendingRemoval = null;
+    if (!pending || removalDialog.returnValue !== "delete") {
+        removing = false; blockDeletion(); return;
+    }
+    removalStatus.textContent = "Removing results…";
+    try {
+        const result = await RaceDetails.removal(getRaceFileName(), pending);
+        if (result.entryDeleted) {
+            location.href = "/?removed=" + (pending.scope === "day" ? "day" : "race") + "#race-picker";
+            return;
+        }
+        await loadRaceDay();
+        removalStatus.textContent = raceDayData ? "Race removed. Other results are unchanged." : "Race removed. Return to the archive to reopen the results.";
+    } catch(error) {
+        removalStatus.textContent = error.message;
+    } finally {
+        removing = false;
+        blockDeletion();
+    }
+});
 
 function getRaceFileName() {
     const params = new URLSearchParams(window.location.search);
@@ -110,6 +163,7 @@ function refreshHeats(requestedClass = categoryFilter.value, selected = Number(c
     }
     if ([...classSelect.options].some(o => o.value === String(selected))) classSelect.value = String(selected);
     if (classSelect.value !== "") renderRace(Number(classSelect.value));
+    blockDeletion();
 }
 
 function updateEditor() {
@@ -123,7 +177,8 @@ classSelect.addEventListener("change", () => {
 });
 
 saveDetails.addEventListener("click", async () => {
-    if (!readRaceEditor) return;
+    if (!readRaceEditor || working || removing) return;
+    working = true; blockDeletion();
     const update = readRaceEditor();
     saveDetails.disabled = true;reloadDetails.disabled = true;
     detailStatus.textContent = "Saving race details…";
@@ -134,20 +189,26 @@ saveDetails.addEventListener("click", async () => {
     } catch (error) {
         detailStatus.textContent = error.message;
     } finally {
+        working = false; blockDeletion();
         saveDetails.disabled = false;reloadDetails.disabled = false;
     }
 });
 
 reloadDetails.addEventListener("click", async () => {
+    if (working || removing) return;
+    working = true; blockDeletion();
     reloadDetails.disabled = true;saveDetails.disabled = true;
     detailStatus.textContent = "Reloading saved details…";
     try {
-        labelState = await RaceDetails.request(getRaceFileName());
+        const result = await RaceDetails.request(getRaceFileName(), null, true);
+        raceDayData = result.raceData;
+        labelState = {details:result.details, revision:result.revision};
         refreshHeats();updateEditor();
         detailStatus.textContent = "Loaded the latest saved details.";
     } catch(error){
         detailStatus.textContent = error.message;
     } finally {
+        working = false; blockDeletion();
         reloadDetails.disabled = false;saveDetails.disabled = !readRaceEditor;
     }
 });

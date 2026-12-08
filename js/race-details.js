@@ -5,11 +5,18 @@ const RaceDetails = (() => {
     const key = value => String(value || "").trim().toLowerCase();
     const unique = values => [...new Map(values.filter(Boolean).map(value => [key(value), value])).values()]
         .sort((a, b) => a.localeCompare(b));
-    async function request(file, body) {
+    async function request(file, body, includeResults = false) {
         const options = body ? {method:"POST", headers:{"Content-Type":"application/json", "X-DustBowl-Details":"1"}, body:JSON.stringify(body)} : {};
-        const response = await fetch("/api/race-details?file=" + encodeURIComponent(file), {...options, cache:"no-store"});
+        const response = await fetch("/api/race-details?file=" + encodeURIComponent(file) + (includeResults && !body ? "&results=1" : ""), {...options, cache:"no-store"});
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || "Couldn’t open the race details.");
+        return result;
+    }
+    async function removal(file, body) {
+        const request = body ? {method:"POST", headers:{"Content-Type":"application/json","X-DustBowl-Delete":"1"}, body:JSON.stringify(body)} : {};
+        const response = await fetch("/api/race-delete?file=" + encodeURIComponent(file), {...request, cache:"no-store"});
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Couldn’t remove the results.");
         return result;
     }
     async function available() {
@@ -115,5 +122,5 @@ const RaceDetails = (() => {
             return result;
         };
     }
-    return {request, available, editor, unique, key};
+    return {request, removal, available, editor, unique, key};
 })();

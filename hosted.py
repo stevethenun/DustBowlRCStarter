@@ -87,32 +87,40 @@ def require_private():
 def file_path(name):
     return "/contents/" + GITHUB_DIRECTORY + "/" + quote(name, safe="")
 
-def load_index(include_details=False):
+def result_rows():
     original = json.loads((ROOT / "data/races.json").read_text(encoding="utf-8-sig"))
     if not configured():
-        return sorted(original, key=lambda r:r["date"], reverse=True)
+        return original
     require_private()
-    # The contents API returns at most 1,000 files per directory.
-    rows = github("/contents/" + GITHUB_DIRECTORY + "?ref=" + quote(GITHUB_BRANCH, safe=""), missing=True) or []
-    if len(rows) >= 1000:
-        raise StorageError("Race archive reached its 1,000-file directory limit.")
+    github_tree = github("/git/trees/" + quote(GITHUB_BRANCH, safe="") + "?recursive=1")
+    if github_tree.get("truncated") or not isinstance(github_tree.get("tree"), list):
+        raise StorageError("Race archive listing is too large or incomplete.")
+    pattern = re.compile(r"race-results/((\d{4}-\d{2}-\d{2})--([A-Za-z0-9_-]+)--[a-f0-9]{32}\.json)")
+    for node in github_tree["tree"]:
+        match = pattern.fullmatch(node.get("path", ""))
+        if node.get("type") == "blob" and match:
+            original.append(dict(file=match[1], date=match[2], title=match[3].replace("_", " ")))
+    return original
+
+def load_index(include_details=False, catalog=None):
+    rows = result_rows()
+    if catalog is None:
+        catalog = read_catalog()[0] if configured() else {}
+    result = []
     for row in rows:
-        name = row.get("name", "")
-        match = re.fullmatch(r"(\d{4}-\d{2}-\d{2})--([A-Za-z0-9_-]+)--[a-f0-9]{32}\.json", name)
-        if row.get("type") == "file" and match:
-            original.append(dict(file=name, date=match[1], title=match[2].replace("_", " ")))
-    if include_details:
-        try:
-            details, _ = read_catalog()
-        except StorageError:
-            details = {}  # A metadata problem should never hide raw results.
-        for row in original:
-            labels = details.get(row["file"], {})
+        labels = catalog.get(row["file"], {})
+        if labels.get("deleted"):
+            continue
+        if include_details:
             if labels.get("title"):
                 row["title"] = labels["title"]
-            row["classes"] = sorted({heat["category"] for heat in labels.get("heats", {}).values()
-                                     if heat.get("category")}, key=str.casefold)
-    return sorted(original, key=lambda r:r["date"], reverse=True)
+            removed = set(labels.get("removed", []))
+            heats = [heat for key, heat in labels.get("heats", {}).items() if int(key) not in removed]
+            row["classes"] = sorted({heat["category"] for heat in heats if heat.get("category")}, key=str.casefold)
+            row["heatNames"] = sorted({heat["name"] for heat in heats if heat.get("name")}, key=str.casefold)
+            row["removedCount"] = len(removed)
+        result.append(row)
+    return sorted(result, key=lambda r:(r["date"], r["file"]), reverse=True)
 
 def detail_ref():
     return "?ref=" + quote(GITHUB_BRANCH, safe="")
@@ -128,10 +136,14 @@ def read_catalog():
         for entry in data.values():
             if not isinstance(entry, dict) or not isinstance(entry.get("title", ""), str):
                 raise ValueError()
+            removed = entry.get("removed", [])
+            if (type(entry.get("deleted", False)) is not bool or not isinstance(removed, list)
+                    or any(type(i) is not int or not 0 <= i < 500 for i in removed)):
+                raise ValueError()
             heats = entry.get("heats", {})
             if not isinstance(heats, dict) or any(
-                not isinstance(h, dict) or not isinstance(h.get("category", ""), str)
-                or not isinstance(h.get("name", ""), str) for h in heats.values()
+                not re.fullmatch(r"(0|[1-9][0-9]{0,2})", key) or not isinstance(h, dict) or not isinstance(h.get("category", ""), str)
+                or not isinstance(h.get("name", ""), str) for key, h in heats.items()
             ):
                 raise ValueError()
         return data, row["sha"]
@@ -162,51 +174,89 @@ def validate_labels(entry, heat_count):
             details["heats"][key] = labels
     return details if details["title"] or details["heats"] else {}
 
-def race_heat_count(name):
+def race_raw(name):
     if "--" in name:
-        raw = get_uploaded(name)
-    else:
-        path = ROOT / "data" / "results" / name
-        raw = path.read_bytes() if path.is_file() else None
+        return get_uploaded(name)
+    path = ROOT / "data" / "results" / name
+    return path.read_bytes() if path.is_file() else None
+
+def race_view(name, stored):
+    if stored.get("deleted"):
+        return None
+    raw = race_raw(name)
     if raw is None:
         return None
     try:
-        return len(json.loads(raw.decode("utf-8-sig"))["races"])
+        data = json.loads(raw.decode("utf-8-sig"))
+        races = data["races"]
+        if not isinstance(races, list):
+            raise ValueError()
     except (KeyError, ValueError, TypeError):
         raise StorageError("The original race export couldn’t be read.") from None
+    removed = set(stored.get("removed", []))
+    ids = [i for i in range(len(races)) if i not in removed]
+    if not ids:
+        return None
+    details = {}
+    heats = {str(i): stored["heats"][str(original)] for i, original in enumerate(ids)
+             if str(original) in stored.get("heats", {})}
+    if stored.get("title") or heats:
+        details = {"title":stored.get("title", ""), "heats":heats}
+    data = {**data, "races":[races[i] for i in ids]} if removed else data
+    return details, ids, data, raw
 
 class DetailsConflict(Exception):
     pass
 
+def write_catalog(catalog, sha, message):
+    body = json.dumps(catalog, ensure_ascii=False, separators=(",", ":")).encode()
+    if len(body) > DETAILS_LIMIT:
+        raise StorageError("Race details storage is full.")
+    payload = {"branch":GITHUB_BRANCH, "message":message, "content":base64.b64encode(body).decode()}
+    if sha:
+        payload["sha"] = sha
+    try:
+        github(DETAILS_PATH, method="PUT", payload=payload)
+    except StorageError as exc:
+        if "HTTP 409" in str(exc) or "HTTP 422" in str(exc):
+            raise DetailsConflict() from None
+        raise
+
 def save_race_details(name, entry):
-    count = race_heat_count(name)
-    if count is None:
-        return None
-    details = validate_labels(entry, count)
     with DETAILS_LOCK:
         catalog, sha = read_catalog()
         prior = catalog.get(name, {})
         if entry.get("revision") != detail_revision(prior):
             raise DetailsConflict()
-        if details != prior:
-            if details:
-                catalog[name] = details
+        view = race_view(name, prior)
+        if view is None:
+            return None
+        _, ids, _, _ = view
+        details = validate_labels(entry, len(ids))
+        removed = prior.get("removed", [])
+        updated = {**details}
+        if removed:
+            updated["removed"] = removed
+            kept = {k:v for k,v in prior.get("heats", {}).items() if int(k) in removed}
+            kept.update({str(ids[int(i)]):row for i,row in details.get("heats", {}).items()})
+            if kept or details:
+                updated["heats"] = kept
+        if updated != prior:
+            if updated:
+                catalog[name] = updated
             else:
                 catalog.pop(name, None)
-            body = json.dumps(catalog, ensure_ascii=False, separators=(",", ":")).encode()
-            if len(body) > DETAILS_LIMIT:
-                raise StorageError("Race details storage is full.")
-            payload = {"branch": GITHUB_BRANCH, "message": "Update Dust Bowl RC race labels",
-                       "content": base64.b64encode(body).decode()}
-            if sha:
-                payload["sha"] = sha
-            try:
-                github(DETAILS_PATH, method="PUT", payload=payload)
-            except StorageError as exc:
-                if "HTTP 409" in str(exc) or "HTTP 422" in str(exc):
-                    raise DetailsConflict() from None
-                raise
-    return {"details": details, "revision": detail_revision(details)}
+            write_catalog(catalog, sha, "Update Dust Bowl RC race labels")
+    return {"details":details, "revision":detail_revision(updated)}
+
+def day_delete_plan(name, catalog):
+    rows = load_index(catalog=catalog)
+    day = next((row["date"] for row in rows if row["file"] == name), None)
+    if day is None:
+        return None
+    names = sorted(row["file"] for row in rows if row["date"] == day)
+    stamp = detail_revision({file:catalog.get(file, {}) for file in names})
+    return {"date":day, "entries":len(names), "revision":stamp}, names
 
 def get_uploaded(name):
     if not configured():
@@ -218,10 +268,9 @@ def store_upload(record):
     name, day, title, payload, digest = record
     require_private()
     if get_uploaded(name) is not None:
+        if read_catalog()[0].get(name, {}).get("deleted"):
+            raise ValueError("This exact export was removed from the archive. Upload a corrected export instead.")
         return False
-    rows = github("/contents/" + GITHUB_DIRECTORY + "?ref=" + quote(GITHUB_BRANCH, safe=""), missing=True) or []
-    if len(rows) >= 999:
-        raise StorageError("Race archive reached its 999-file upload limit.")
     try:
         github(file_path(name), method="PUT", payload={
             "message": "Import Dust Bowl RC race " + day,
@@ -549,21 +598,24 @@ class Handler(BaseHTTPRequestHandler):
             except StorageError as exc:
                 self.reply(503,{"error":str(exc)})
             return
+        if path == "/api/race-delete":
+            self.race_delete(parse_qs(urlsplit(self.path).query))
+            return
         if path.startswith("/data/results/"):
-            name = path.rsplit("/",1)[-1]
-            if not FILE_RE.fullmatch(name):
-                self.reply(404,{"error":"Not found"})
+            name = path.removeprefix("/data/results/")
+            if not FILE_RE.fullmatch(name) or len(name) > 200:
+                self.reply(404, {"error":"Race file not found."})
                 return
-            if "--" in name:
-                try:
-                    row = get_uploaded(name)
-                    if row is not None:
-                        self.send_data(200,row)
-                    else:
-                        self.reply(404,{"error":"Race file not found."})
-                except StorageError as exc:
-                    self.reply(503,{"error":str(exc)})
-                return
+            try:
+                stored = read_catalog()[0].get(name, {}) if configured() else {}
+                view = race_view(name, stored)
+                if view is None:
+                    self.reply(404, {"error":"Race file not found."})
+                else:
+                    self.send_data(200, json.dumps(view[2]).encode() if stored.get("removed") else view[3])
+            except StorageError as exc:
+                self.reply(503, {"error":str(exc)})
+            return
         if path == "/":
             path = "/index.html"
         allowed = path in clubhouse_nav.PAGES or path.startswith(("/styles/","/js/","/images/","/audio/","/data/results/"))
@@ -611,6 +663,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/live-race":
             self.update_live_race()
             return
+        if path == "/api/race-delete":
+            self.race_delete(parse_qs(urlsplit(self.path).query), write=True)
+            return
         if path == "/api/race-details":
             self.race_details(parse_qs(urlsplit(self.path).query), write=True)
             return
@@ -640,9 +695,10 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(403, {"error":"Edit race details from the signed-in club site."})
             return
         try:
-            if not configured():
+            if configured():
+                require_private()
+            elif write:
                 raise StorageError("Private race details storage is unavailable.")
-            require_private()
             if write:
                 length = int(self.headers.get("Content-Length", "0"))
                 if not 0 < length <= 410_000:
@@ -656,9 +712,16 @@ class Handler(BaseHTTPRequestHandler):
                     self.reply(404, {"error":"Race day not found."})
                     return
             else:
-                catalog, _ = read_catalog()
-                details = catalog.get(name, {})
-                result = {"details": details, "revision": detail_revision(details)}
+                catalog = read_catalog()[0] if configured() else {}
+                stored = catalog.get(name, {})
+                view = race_view(name, stored)
+                if view is None:
+                    self.reply(404, {"error":"This race day has no saved results."})
+                    return
+                result = {"details":view[0], "revision":detail_revision(stored)}
+                if query.get("results") == ["1"]:
+                    result["raceData"] = view[2]
+                    result["canManage"] = configured()
             self.reply(200, result)
         except DetailsConflict:
             self.reply(409, {"error":"Someone else saved changes. Reload race details before editing again."})
@@ -683,6 +746,63 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(409, {"error": str(exc)})
         except (ValueError, UnicodeError, RecursionError) as exc:
             self.reply(400, {"error": str(exc)})
+
+    def race_delete(self, query, write=False):
+        name = query.get("file", [""])[0]
+        if not FILE_RE.fullmatch(name) or len(name) > 200:
+            self.reply(400, {"error":"Choose a valid race day."})
+            return
+        if write and (self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site")
+                      or self.headers.get("X-DustBowl-Delete") != "1"
+                      or self.headers.get("Content-Type", "").split(";", 1)[0].strip() != "application/json"):
+            self.reply(403, {"error":"Remove races from the signed-in club site."})
+            return
+        try:
+            require_private()
+            if not write:
+                plan = day_delete_plan(name, read_catalog()[0])
+                if plan is None:
+                    self.reply(404, {"error":"No saved results for this date."})
+                else:
+                    self.reply(200, plan[0])
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 4096:
+                self.reply(413, {"error":"Invalid removal request size."})
+                return
+            entry = json.loads(self.rfile.read(length))
+            if not isinstance(entry, dict) or entry.get("scope") not in ("race", "day"):
+                raise ValueError("Choose a race or a whole day to remove.")
+            with DETAILS_LOCK:
+                catalog, sha = read_catalog()
+                if entry["scope"] == "day":
+                    plan = day_delete_plan(name, catalog)
+                    if plan is None or entry.get("date") != plan[0]["date"] or entry.get("revision") != plan[0]["revision"]:
+                        raise DetailsConflict()
+                    for file in plan[1]:
+                        catalog[file] = {**catalog.get(file, {}), "deleted":True}
+                    result = {"date":plan[0]["date"], "entries":len(plan[1]), "entryDeleted":True}
+                else:
+                    prior = catalog.get(name, {})
+                    if entry.get("revision") != detail_revision(prior):
+                        raise DetailsConflict()
+                    view = race_view(name, prior)
+                    i = entry.get("index")
+                    if view is None or type(i) is not int or not 0 <= i < len(view[1]):
+                        raise ValueError("That race is no longer available.")
+                    ids = view[1]
+                    removed = sorted(set(prior.get("removed", [])) | {ids[i]})
+                    empty = len(ids) == 1
+                    catalog[name] = {**prior, "removed":removed, "deleted":empty}
+                    result = {"remaining":len(ids)-1, "entryDeleted":empty}
+                write_catalog(catalog, sha, "Remove Dust Bowl RC archive results")
+            self.reply(200, result)
+        except DetailsConflict:
+            self.reply(409, {"error":"The race archive changed. Reload the page before removing results."})
+        except (ValueError, UnicodeError, RecursionError):
+            self.reply(400, {"error":"Invalid race removal request."})
+        except StorageError as exc:
+            self.reply(503, {"error":str(exc)})
 
     def club_document(self, key, write=False):
         header = "X-DustBowl-Schedule" if key == "schedule" else "X-DustBowl-Pit"
@@ -735,7 +855,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(413,{"error":"File must be between 1 byte and 8 MB."})
                 return
             record = parse_upload(self.rfile.read(length))
-            added = store_upload(record)
+            with DETAILS_LOCK:
+                added = store_upload(record)
             self.reply(201 if added else 200,{"file":record[0],"date":record[1],"title":record[2],"duplicate":not added,"url":"/raceday.html?file=" + quote(record[0],safe="")})
         except (ValueError,TypeError,OverflowError,UnicodeError,RecursionError) as exc:
             self.reply(400,{"error":str(exc)})
