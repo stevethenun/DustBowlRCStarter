@@ -235,6 +235,8 @@ def save_race_details(name, entry):
         details = validate_labels(entry, len(ids))
         removed = prior.get("removed", [])
         updated = {**details}
+        if "importGeneration" in prior:
+            updated["importGeneration"] = prior["importGeneration"]
         if removed:
             updated["removed"] = removed
             kept = {k:v for k,v in prior.get("heats", {}).items() if int(k) in removed}
@@ -268,9 +270,7 @@ def store_upload(record):
     name, day, title, payload, digest = record
     require_private()
     if get_uploaded(name) is not None:
-        if read_catalog()[0].get(name, {}).get("deleted"):
-            raise ValueError("This exact export was removed from the archive. Upload a corrected export instead.")
-        return False
+        return reimport_existing(name)
     try:
         github(file_path(name), method="PUT", payload={
             "message": "Import Dust Bowl RC race " + day,
@@ -279,8 +279,20 @@ def store_upload(record):
     except StorageError:
         # A simultaneous identical upload may have won the race.
         if get_uploaded(name) is not None:
-            return False
+            return reimport_existing(name)
         raise
+    return True
+
+def reimport_existing(name):
+    catalog, sha = read_catalog()
+    prior = catalog.get(name, {})
+    if not prior.get("deleted"):
+        # Do not re-add removed heats when the rest of an export is still active.
+        return False
+    # Explicitly importing a deleted export starts a fresh entry. Keep the
+    # original timing file untouched and invalidate any old edit/delete forms.
+    catalog[name] = {"importGeneration": secrets.token_hex(16)}
+    write_catalog(catalog, sha, "Re-import Dust Bowl RC race results")
     return True
 
 def parse_upload(body):
@@ -858,6 +870,8 @@ class Handler(BaseHTTPRequestHandler):
             with DETAILS_LOCK:
                 added = store_upload(record)
             self.reply(201 if added else 200,{"file":record[0],"date":record[1],"title":record[2],"duplicate":not added,"url":"/raceday.html?file=" + quote(record[0],safe="")})
+        except DetailsConflict:
+            self.reply(409, {"error":"The race archive changed. Try importing this file again."})
         except (ValueError,TypeError,OverflowError,UnicodeError,RecursionError) as exc:
             self.reply(400,{"error":str(exc)})
         except StorageError as exc:

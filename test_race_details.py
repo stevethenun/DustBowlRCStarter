@@ -151,8 +151,11 @@ class TestRaceLabels(unittest.TestCase):
         self.assertEqual(self.admin("race-delete",name,{"scope":"race","index":0,"revision":final["revision"]})[1]["entryDeleted"],True)
         self.assertEqual(self.request("/data/results/"+name)[0],404)
         self.assertNotIn(name,[r["file"] for r in self.request("/data/races.json")[1]])
-        status, _ = self.request("/api/upload", {"races":export}, headers={"Content-Type":"application/json","X-DustBowl-Upload":"1"})
-        self.assertEqual(status,400)
+        restored = self.upload(*export)
+        self.assertEqual(restored, name)
+        self.assertEqual(self.request("/data/results/"+name)[1]["races"], export)
+        self.assertEqual(self.admin("race-details", name)[1]["details"], {})
+        self.assertEqual(self.remote.files[name], original)
 
     def test_removing_whole_day_keeps_other_dates_and_waits_for_current_confirmation(self):
         a = self.upload(sample_race("Morning", 9))
@@ -172,6 +175,46 @@ class TestRaceLabels(unittest.TestCase):
         remaining = [r["file"] for r in self.request("/data/races.json")[1]]
         self.assertIn(c,remaining)
         self.assertIn("2026-07-04.json",remaining)
+
+    def test_reimport_identical_single_races_after_deleting_day(self):
+        first, second = sample_race("Tim laps", 18), sample_race("Open main", 19)
+        a, b = self.upload(first), self.upload(second)
+        originals = self.remote.files.copy()
+        _, before = self.admin("race-details", a)
+        _, plan = self.admin("race-delete", a)
+        day = {"scope":"day","date":plan["date"],"revision":plan["revision"]}
+        self.assertEqual(self.admin("race-delete", a, day)[0], 200)
+        self.assertEqual(self.upload(first), a)
+        self.assertEqual(self.request("/data/results/" + b)[0], 404)
+        _, fresh = self.admin("race-details", a)
+        self.assertNotEqual(fresh["revision"], before["revision"])
+        self.assertEqual(self.admin("race-delete", a, {"scope":"race","index":0,"revision":before["revision"]})[0], 409)
+        _, edited = self.admin("race-details", a, {"title":"", "heats":{
+            "0":{"name":"Tim laps","category":"Open"}}, "revision":fresh["revision"]})
+        self.assertEqual(edited["details"]["heats"]["0"], {"name":"Tim laps","category":"Open"})
+        self.assertEqual(self.upload(second), b)
+        self.assertEqual(self.admin("race-delete", a, day)[0], 409)
+        self.assertEqual(self.request("/data/results/" + a)[1]["races"], [first])
+        self.assertEqual(self.request("/data/results/" + b)[1]["races"], [second])
+        self.assertEqual(self.remote.files, originals)
+        duplicate = self.request("/api/upload", {"races":[first]}, headers={
+            "Content-Type":"application/json","X-DustBowl-Upload":"1"})
+        self.assertEqual(duplicate[0], 200)
+        self.assertTrue(duplicate[1]["duplicate"])
+        self.assertEqual(self.admin("race-details", a)[1]["details"], edited["details"])
+
+    def test_duplicate_of_partially_removed_export_does_not_restore_heats(self):
+        first, second = sample_race("Heat A", 18), sample_race("Heat B", 19)
+        name = self.upload(first, second)
+        _, before = self.admin("race-details", name)
+        self.assertEqual(self.admin("race-delete", name, {"scope":"race","index":0,"revision":before["revision"]})[0], 200)
+        duplicate = self.request("/api/upload", {"races":[first, second]}, headers={
+            "Content-Type":"application/json","X-DustBowl-Upload":"1"})
+        self.assertEqual(duplicate[0], 200)
+        self.assertTrue(duplicate[1]["duplicate"])
+        self.assertEqual(self.request("/data/results/" + name)[1]["races"], [second])
+        solo = self.upload(first)
+        self.assertEqual(self.request("/data/results/" + solo)[1]["races"], [first])
 
     def test_bundled_races_can_be_removed_without_editing_source(self):
         name = "2026-07-04.json"
