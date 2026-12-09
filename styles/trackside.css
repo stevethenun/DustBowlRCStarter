@@ -70,6 +70,12 @@ label{display:block;margin:0 0 6px;color:var(--paper);font-weight:760;font-size:
 #race-delete-dialog .label-actions{justify-content:flex-end}
 @media(max-width:520px){.archive-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.archive-table th,.archive-table td{padding:.45rem .4rem}}
 #archive-action-status:empty{display:none}
+.archive-track-label{display:block;color:var(--muted);margin-top:.2rem}
+.track-records-panel{grid-column:1/-1}
+.home .home-grid>.pit-panel{grid-column:2;grid-row:1}
+.track-records-list{list-style:none;padding:0;margin:.5rem 0 1rem}
+.track-records-list li{display:flex;justify-content:space-between;gap:.4rem 1rem;flex-wrap:wrap;border-bottom:1px solid #45474b;padding:.55rem 0}
+@media(max-width:760px){.home .home-grid>.pit-panel{grid-column:auto;grid-row:auto}}
 .archive-search input{padding:.6rem .75rem;border:1px solid #55585c;border-radius:5px;background:#17191c;color:var(--paper);min-height:44px;font:inherit}
 
 /* Solo-run comparison is an optional view; original race rows remain available. */

@@ -21,6 +21,7 @@ from urllib.parse import urlsplit, unquote, parse_qs
 import club_state
 import clubhouse_nav
 import live_race
+import track_records
 
 ROOT = Path(__file__).resolve().parent
 GITHUB_REPO = os.environ.get("RACE_DATA_REPO", "").strip()
@@ -119,6 +120,8 @@ def load_index(include_details=False, catalog=None):
             row["classes"] = sorted({heat["category"] for heat in heats if heat.get("category")}, key=str.casefold)
             row["heatNames"] = sorted({heat["name"] for heat in heats if heat.get("name")}, key=str.casefold)
             row["removedCount"] = len(removed)
+            if labels.get("track"):
+                row["track"] = labels["track"]
         result.append(row)
     return sorted(result, key=lambda r:(r["date"], r["file"]), reverse=True)
 
@@ -135,6 +138,19 @@ def read_catalog():
             raise ValueError()
         for entry in data.values():
             if not isinstance(entry, dict) or not isinstance(entry.get("title", ""), str):
+                raise ValueError()
+            track = entry.get("track", "")
+            if clean_label(track, track_records.MAX_TRACK_NAME) != track:
+                raise ValueError()
+            bests = entry.get(track_records.HEAT_BESTS, {})
+            if not isinstance(bests, dict) or any(
+                not re.fullmatch(r"(0|[1-9][0-9]{0,2})", key) or int(key) >= 500
+                or not isinstance(pairs, list) or any(
+                    not isinstance(pair, list) or len(pair) != 2 or not isinstance(pair[0], str)
+                    or not pair[0] or len(pair[0]) > 120 or type(pair[1]) is not int
+                    or not 0 < pair[1] <= track_records.MAX_SAFE_STAMP for pair in pairs
+                ) for key, pairs in bests.items()
+            ):
                 raise ValueError()
             removed = entry.get("removed", [])
             if (type(entry.get("deleted", False)) is not bool or not isinstance(removed, list)
@@ -165,6 +181,9 @@ def validate_labels(entry, heat_count):
     if not isinstance(entry, dict) or not isinstance(entry.get("heats", {}), dict):
         raise ValueError("Invalid race details.")
     details = {"title": clean_label(entry.get("title", ""), 100), "heats": {}}
+    track = clean_label(entry.get("track", ""), track_records.MAX_TRACK_NAME)
+    if track:
+        details["track"] = track
     for key, heat in entry.get("heats", {}).items():
         if not re.fullmatch(r"(0|[1-9][0-9]{0,2})", key) or int(key) >= heat_count or not isinstance(heat, dict):
             raise ValueError("One of the heats doesn’t exist in this export.")
@@ -172,7 +191,7 @@ def validate_labels(entry, heat_count):
                   "category": clean_label(heat.get("category", ""), 48)}
         if any(labels.values()):
             details["heats"][key] = labels
-    return details if details["title"] or details["heats"] else {}
+    return details if details["title"] or details["heats"] or track else {}
 
 def race_raw(name):
     if "--" in name:
@@ -200,8 +219,10 @@ def race_view(name, stored):
     details = {}
     heats = {str(i): stored["heats"][str(original)] for i, original in enumerate(ids)
              if str(original) in stored.get("heats", {})}
-    if stored.get("title") or heats:
+    if stored.get("title") or heats or stored.get("track"):
         details = {"title":stored.get("title", ""), "heats":heats}
+        if stored.get("track"):
+            details["track"] = stored["track"]
     data = {**data, "races":[races[i] for i in ids]} if removed else data
     return details, ids, data, raw
 
@@ -231,12 +252,22 @@ def save_race_details(name, entry):
         view = race_view(name, prior)
         if view is None:
             return None
-        _, ids, _, _ = view
-        details = validate_labels(entry, len(ids))
+        _, ids, data, _ = view
+        # Older open browser tabs do not send the new track field.
+        details = validate_labels({"track": prior.get("track", ""), **entry}, len(ids))
         removed = prior.get("removed", [])
         updated = {**details}
         if "importGeneration" in prior:
             updated["importGeneration"] = prior["importGeneration"]
+        if details.get("track"):
+            bests = {}
+            for index, heat in enumerate(data["races"]):
+                # Unclassified uploads remain filterable, but do not set class records.
+                if not details["heats"].get(str(index), {}).get("category"):
+                    continue
+                if pairs := track_records.heat_bests(heat):
+                    bests[str(ids[index])] = pairs
+            updated[track_records.HEAT_BESTS] = bests
         if removed:
             updated["removed"] = removed
             kept = {k:v for k,v in prior.get("heats", {}).items() if int(k) in removed}
@@ -600,6 +631,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/race-details":
             self.race_details(parse_qs(urlsplit(self.path).query))
+            return
+        if path == "/api/track-records":
+            query = parse_qs(urlsplit(self.path).query)
+            try:
+                track = clean_label(query.get("track", [""])[0], track_records.MAX_TRACK_NAME)
+                if not track:
+                    raise ValueError("Choose a track to see its lap records.")
+                rows = result_rows()
+                catalog = read_catalog()[0] if configured() else {}
+                rows.sort(key=lambda row: (row["date"], row["file"]), reverse=True)
+                self.reply(200, {"classes": track_records.board(rows, catalog, track)})
+            except ValueError as exc:
+                self.reply(400, {"error": str(exc)})
+            except StorageError as exc:
+                self.reply(503, {"error": str(exc)})
             return
         if path in ("/api/club-schedule", "/api/pit-board"):
             self.club_document("schedule" if path.endswith("club-schedule") else "pit")

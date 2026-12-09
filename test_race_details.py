@@ -231,5 +231,58 @@ class TestRaceLabels(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(len(rows),1107)
 
+    def test_track_records_across_days_and_edits(self):
+        def race(name, date, *drivers):
+            return {**sample_race(name, 19), "date":date+"T19:00:00-06:00",
+                    "drivers":[{"name":driver, "laps":[{"endTimestamp":stamp} for stamp in stamps]}
+                               for driver, stamps in drivers]}
+
+        tim = race("Tim's laps", "2026-10-11",
+                   ("mechtim", [1200, 29580, 29580, 59580]), ("launch only", [25,25]))
+        kelly = race("Kelly's laps", "2026-10-11", ("gearhead", [2000,32110]))
+        later = race("Open practice", "2026-10-12", ("MechTim", [7000,36000]), ("Sparky", [9000,39110]))
+        faster = race("Different layout", "2026-10-13", ("gearhead", [1000,23000]))
+        untagged = race("Unknown track", "2026-10-14", ("gearhead", [1000,21000]))
+        first = self.upload(tim, kelly)
+        night = self.upload(later)
+        alternate = self.upload(faster)
+        self.upload(untagged)
+        originals = self.remote.files.copy()
+
+        def tag(file, track, classes):
+            before = self.admin("race-details",file)[1]
+            status, saved = self.admin("race-details",file,{"track":track,"revision":before["revision"],
+                "heats":{str(i):{"category":label} for i,label in enumerate(classes)}})
+            self.assertEqual(status, 200)
+            return saved
+
+        self.assertEqual(self.request("/api/track-records", auth=False)[0], 401)
+        self.assertEqual(self.request("/api/track-records")[0], 400)
+        first_state = tag(first, "  Kevin   Track ", ["Open", "Open"])
+        self.assertEqual(first_state["details"]["track"], "Kevin Track")
+        tag(night, "kevin track", ["OPEN"])
+        tag(alternate, "Kevin Track Fall", ["Open"])
+        board = "/api/track-records?track=Kevin+Track"
+        classes = self.request(board)[1]["classes"]
+        self.assertEqual([(r["name"],r["milliseconds"],r["rank"]) for r in classes[0]["standings"]],
+                         [("mechtim",28380,1),("gearhead",30110,2),("Sparky",30110,2)])
+        self.assertEqual(self.request(board+"+Fall")[1]["classes"][0]["standings"][0]["milliseconds"], 22000)
+        index = self.request("/data/races.json")[1]
+        self.assertEqual(next(row["track"] for row in index if row["file"] == first), "Kevin Track")
+        self.assertNotIn("track", next(row for row in index if row["title"] == "Unknown track"))
+
+        self.assertEqual(self.admin("race-delete",first,{"scope":"race","index":0,"revision":first_state["revision"]})[0], 200)
+        rows = self.request(board)[1]["classes"][0]["standings"]
+        self.assertEqual(rows[0]["milliseconds"], 29000)
+        self.assertEqual(next(row["heat"] for row in rows if row["name"] == "gearhead"), 0)
+        status, legacy = self.admin("race-details",first,{"revision":self.admin("race-details",first)[1]["revision"],
+            "title":"Kelly's renamed run","heats":{"0":{"category":"2WD Brushed"}}})
+        self.assertEqual(status, 200)
+        self.assertEqual(legacy["details"]["track"], "Kevin Track")
+        self.assertEqual({c["category"].lower() for c in self.request(board)[1]["classes"]}, {"2wd brushed","open"})
+        tag(first, "", ["2WD Brushed"])
+        self.assertEqual(len(self.request(board)[1]["classes"]), 1)
+        self.assertEqual(self.remote.files, originals)
+
 if __name__ == "__main__":
     unittest.main()

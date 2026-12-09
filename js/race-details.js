@@ -23,9 +23,10 @@ const RaceDetails = (() => {
         try {
             const r = await fetch("/data/races.json", {cache:"no-store", signal:AbortSignal.timeout(6500)});
             const days = await r.json();
-            return starter.concat(Array.isArray(days) ? days.flatMap(day => day.classes || []) : []);
+            const rows = Array.isArray(days) ? days : [];
+            return {classes:starter.concat(rows.flatMap(day => day.classes || [])), tracks:unique(rows.map(day => day.track))};
         } catch {
-            return starter;
+            return {classes:starter, tracks:[]};
         }
     }
     function control(labelText, hint, length, value = "") {
@@ -39,18 +40,18 @@ const RaceDetails = (() => {
         label.append(input);
         return {label, input};
     }
-    function classPicker(classes, value) {
+    function labelPicker(values, value, {name, empty, hint, maximum}) {
         const wrapper = document.createElement("div");
         const label = document.createElement("label");
-        label.textContent = "Class";
+        label.textContent = name;
         const select = document.createElement("select");
-        const options = unique([...classes, value]);
-        select.add(new Option("Uncategorized", "none"));
+        const options = unique([...values, value]);
+        select.add(new Option(empty, "none"));
         for (const item of options) select.add(new Option(item, "class:" + item));
-        select.add(new Option("New class…", "custom"));
+        select.add(new Option("New " + name.toLowerCase() + "…", "custom"));
         select.value = value ? "class:" + options.find(item => key(item) === key(value)) : "none";
         label.append(select);
-        const add = control("New class name", "e.g. Stadium Truck", 48);
+        const add = control("New " + name.toLowerCase() + " name", hint, maximum);
         add.label.hidden = true;
         select.addEventListener("change", () => {
             add.label.hidden = select.value !== "custom";
@@ -59,6 +60,7 @@ const RaceDetails = (() => {
         wrapper.append(label, add.label);
         return {
             wrapper,
+            missing: () => select.value === "custom" && !add.input.value.trim(),
             read: () => select.value === "custom" ? add.input.value.trim() :
                 select.value === "none" ? "" : select.value.slice(6),
             set: value => {
@@ -69,11 +71,17 @@ const RaceDetails = (() => {
             }
         };
     }
-    function editor(container, races, details = {}, classes = []) {
+    const classPicker = (classes, value) => labelPicker(classes, value,
+        {name:"Class", empty:"Uncategorized", hint:"e.g. Stadium Truck", maximum:48});
+    function editor(container, races, details = {}, {classes = [], tracks = []} = {}) {
         container.replaceChildren();
         classes = unique([...starter, ...classes, ...Object.values(details.heats || {}).map(h => h.category)]);
         const title = control("Race day title", races[0]?.name || "Keep the LapMonitor title", 100, details.title || "");
-        container.append(title.label);
+        const track = labelPicker(tracks, details.track || "",
+            {name:"Track", empty:"Unassigned", hint:"e.g. Kevin’s Track - Summer Layout", maximum:80});
+        const help = document.createElement("small");
+        help.textContent = "Use a new track name when the layout changes to keep lap records separate.";
+        container.append(title.label, track.wrapper, help);
         const list = document.createElement("div");
         list.className = "heat-edits";
         const rows = races.map((heat, i) => {
@@ -114,7 +122,8 @@ const RaceDetails = (() => {
         }
         container.append(list);
         return () => {
-            const result = {title:title.input.value.trim(), heats:{}};
+            if (track.missing()) throw new Error("Enter a track name or choose Unassigned.");
+            const result = {title:title.input.value.trim(), track:track.read(), heats:{}};
             rows.forEach((row, i) => {
                 const entry = {name:row.name.input.value.trim(), category:row.cls.read()};
                 if (entry.name || entry.category) result.heats[i] = entry;

@@ -9,7 +9,7 @@
 
 const DEFAULT_RACE_FILE = "2026-07-04.json";
 
-let raceDayData = null, labelState = {details:{}}, readRaceEditor, knownClasses = [];
+let raceDayData = null, labelState = {details:{}}, readRaceEditor, knownLabels = {};
 const categoryFilter = document.getElementById("categoryFilter");
 const editorPanel = document.getElementById("race-details-panel");
 const detailStatus = document.getElementById("race-details-status");
@@ -64,8 +64,8 @@ async function loadRaceDay() {
         if (new URLSearchParams(location.search).get("compare") === "1") {
             showTimeTrials(fileName, result, requestedClass);
         }
-        knownClasses = await RaceDetails.available();
-        if (!working && !removing) updateEditor();
+        knownLabels = await RaceDetails.available();
+        if (!working && !removing && !editorPanel.open) updateEditor();
     } catch (error) {
         raceDayData = null;
         editorPanel.hidden = true;
@@ -264,7 +264,7 @@ function refreshHeats(requestedClass = categoryFilter.value, selected = Number(c
 }
 
 function updateEditor() {
-    readRaceEditor = RaceDetails.editor(document.getElementById("race-details-editor"), raceDayData.races, labelState.details, knownClasses);
+    readRaceEditor = RaceDetails.editor(document.getElementById("race-details-editor"), raceDayData.races, labelState.details, knownLabels);
     saveDetails.disabled = false;
 }
 
@@ -275,8 +275,10 @@ classSelect.addEventListener("change", () => {
 
 saveDetails.addEventListener("click", async () => {
     if (!readRaceEditor || working || removing) return;
+    let update;
+    try { update = readRaceEditor(); }
+    catch (error) { detailStatus.textContent = error.message; return; }
     working = true; blockDeletion();
-    const update = readRaceEditor();
     saveDetails.disabled = true;reloadDetails.disabled = true;
     detailStatus.textContent = "Saving race details…";
     try {
@@ -318,7 +320,7 @@ function renderRace(index) {
     raceDayDate.innerText = formatDate(race.date);
 
     raceDescription.innerText =
-        `${labelState.details.title ? heatTitle(index) + " • " : ""}${categoryAt(index) ? categoryAt(index) + " • " : ""}${race.duration || "--"} ${race.durationType || "laps"} race • ${standings.length} drivers`;
+        `${labelState.details.track ? labelState.details.track + " • " : ""}${labelState.details.title ? heatTitle(index) + " • " : ""}${categoryAt(index) ? categoryAt(index) + " • " : ""}${race.duration || "--"} ${race.durationType || "laps"} race • ${standings.length} drivers`;
 
     raceLength.innerText =
         `${race.duration || "--"} ${race.durationType || ""}`;
