@@ -35,9 +35,10 @@ if (typeof document !== "undefined") {
             .sort().reverse().forEach(m => month.add(new Option(monthLabel.format(stamp(m + "-01")),m)));
         month.value = [...month.options].some(o => o.value === chosen) ? chosen : "";
     }
-    function href(file) {
+    function href(file, compare = false) {
         let cls = [...category.options].find(o => o.value === category.value)?.text;
         const params = new URLSearchParams({file});
+        if (compare) params.set("compare", "1");
         if (cls && category.value) params.set("class","class:" + RaceDetails.key(cls));
         return "/raceday.html?" + params;
     }
@@ -47,6 +48,8 @@ if (typeof document !== "undefined") {
         page = Math.max(0, Math.min(page, pages-1));
         const slice = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
         const previous = select.value;
+        const groups = typeof TimeTrials === "undefined" ? new Map() : TimeTrials.groupArchive(entries);
+        const shownComparisons = new Set();
         select.replaceChildren(new Option(slice.length ? "Choose results…" : "No matching results",""));
         for (const body of [...table.tBodies]) body.remove();
         let date, group, body;
@@ -65,7 +68,18 @@ if (typeof document !== "undefined") {
             const classes = document.createElement("td"); classes.textContent = (row.classes || []).join(", ") || "—";
             const cell = document.createElement("td"), open = document.createElement("a");
             open.href = href(row.file); open.textContent = "View"; open.setAttribute("aria-label","View " + row.title + " on " + row.date);
-            cell.append(open); tr.append(title,classes,cell); body.append(tr);
+            cell.append(open);
+            const id = typeof TimeTrials === "undefined" ? "" : TimeTrials.groupKey(row);
+            if ((groups.get(id)?.length || 0) > 1 && !shownComparisons.has(id)) {
+                shownComparisons.add(id);
+                const compare = document.createElement("a");
+                compare.href = href(row.file, true);
+                compare.textContent = "Compare solo runs";
+                compare.setAttribute("aria-label", "Compare solo runs for " + row.title + " on " + row.date);
+                compare.className = "time-trial-link";
+                title.append(document.createElement("br"),compare);
+            }
+            tr.append(title,classes,cell); body.append(tr);
         }
         if (slice.some(r => r.file === previous)) select.value = previous;
         view.disabled = !select.value;

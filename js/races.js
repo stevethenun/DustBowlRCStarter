@@ -56,9 +56,14 @@ async function loadRaceDay() {
         labelState = {details:result.details, revision:result.revision};
         editorPanel.hidden = !result.canManage;
         removePanel.hidden = !result.canManage;
-        refreshHeats(requestedClass, Number(classSelect.value));
+        const heatParam = new URLSearchParams(location.search).get("heat");
+        const requestedHeat = /^\d{1,3}$/.test(heatParam || "") ? Number(heatParam) : Number(classSelect.value);
+        refreshHeats(requestedClass, requestedHeat);
         updateEditor();
         detailStatus.textContent = "";
+        if (new URLSearchParams(location.search).get("compare") === "1") {
+            showTimeTrials(fileName, result, requestedClass);
+        }
         knownClasses = await RaceDetails.available();
         if (!working && !removing) updateEditor();
     } catch (error) {
@@ -67,6 +72,68 @@ async function loadRaceDay() {
         removePanel.hidden = true;
         raceName.textContent = "Results unavailable";
         raceDescription.textContent = error.message + " Choose another date from the race archive.";
+    }
+}
+
+async function showTimeTrials(file, initial, selectedClass) {
+    const panel = document.getElementById("time-trials");
+    const status = document.getElementById("time-trials-status");
+    const board = document.getElementById("time-trials-board");
+    panel.hidden = false;
+    status.textContent = "Comparing saved solo runs…";
+    try {
+        const response = await fetch("/data/races.json", {cache:"no-store"});
+        if (!response.ok) throw new Error("The race archive couldn’t be loaded.");
+        const archive = await response.json();
+        const current = archive.find(row => row.file === file);
+        if (!current) throw new Error("This result is no longer in the archive.");
+        const group = TimeTrials.groupArchive(archive).get(TimeTrials.groupKey(current)) || [];
+        if (group.length > 32) throw new Error("Too many matching uploads to compare at once.");
+        const sources = [{file, ...initial}];
+        const others = group.filter(row => row.file !== file);
+        for (let start = 0; start < others.length; start += 4) {
+            sources.push(...await Promise.all(others.slice(start,start+4).map(async row => ({
+                file:row.file, ...await RaceDetails.request(row.file, null, true)
+            }))));
+        }
+        const groups = TimeTrials.rank(sources, selectedClass).filter(g => g.files > 1);
+        board.replaceChildren();
+        if (!groups.length) {
+            status.textContent = "No matching solo runs with recorded laps in the same class across these uploads.";
+            return;
+        }
+        status.textContent = `Compared ${sources.length} saved uploads. Select a driver to open their fastest run.`;
+        for (const group of groups) {
+            const top = group.standings.filter(row => row.rank === 1);
+            const heading = document.createElement("h3");
+            heading.textContent = group.label;
+            const summary = document.createElement("p");
+            summary.textContent = group.standings.length < 2 ? "Only one driver recorded a time." :
+                (top.length > 1 ? "Tied for first: " : "Winner: ") + top.map(row => row.name).join(", ") + " · " + (top[0].best / 1000).toFixed(3) + " s";
+            const wrap = document.createElement("div");
+            wrap.className = "table-scroll";
+            const table = document.createElement("table");
+            table.setAttribute("aria-label", group.label + " time trials");
+            const head = table.createTHead().insertRow();
+            ["Pos","Driver","Best lap","Runs"].forEach(value => {
+                const th = document.createElement("th"); th.scope = "col"; th.textContent = value; head.append(th);
+            });
+            const body = table.createTBody();
+            for (const result of group.standings) {
+                const row = body.insertRow();
+                row.insertCell().textContent = String(result.rank);
+                const link = document.createElement("a");
+                link.textContent = result.name;
+                link.href = "/raceday.html?" + new URLSearchParams({file:result.file, heat:String(result.heatIndex)});
+                row.insertCell().append(link);
+                row.insertCell().textContent = formatTime(result.best);
+                row.insertCell().textContent = String(result.attempts);
+            }
+            wrap.append(table); board.append(heading,summary,wrap);
+        }
+    } catch {
+        board.replaceChildren();
+        status.textContent = "Couldn’t compare every saved upload. Reload this page to try again.";
     }
 }
 
