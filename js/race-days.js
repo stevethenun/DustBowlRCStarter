@@ -50,6 +50,8 @@ if (typeof document !== "undefined") {
         const previous = select.value;
         const groups = typeof TimeTrials === "undefined" ? new Map() : TimeTrials.groupArchive(entries);
         const shownComparisons = new Set();
+        const countByDate = new Map();
+        for (const entry of entries) countByDate.set(entry.date, (countByDate.get(entry.date) || 0) + 1);
         select.replaceChildren(new Option(slice.length ? "Choose results…" : "No matching results",""));
         for (const body of [...table.tBodies]) body.remove();
         let date, group, body;
@@ -70,8 +72,9 @@ if (typeof document !== "undefined") {
             open.href = href(row.file); open.textContent = "View"; open.setAttribute("aria-label","View " + row.title + " on " + row.date);
             cell.append(open);
             const id = typeof TimeTrials === "undefined" ? "" : TimeTrials.groupKey(row);
-            if ((groups.get(id)?.length || 0) > 1 && !shownComparisons.has(id)) {
-                shownComparisons.add(id);
+            const compareKey = (groups.get(id)?.length || 0) > 1 ? id : row.date;
+            if (countByDate.get(row.date) > 1 && !shownComparisons.has(compareKey)) {
+                shownComparisons.add(compareKey);
                 const compare = document.createElement("a");
                 compare.href = href(row.file, true);
                 compare.textContent = "Compare solo runs";

@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const {rank,groupArchive,groupKey} = require("./js/time-trials");
+const {rank,groupArchive,groupKey,selectUploads} = require("./js/time-trials");
 const driver = (name, marks) => ({name,laps:marks.map(endTimestamp=>({endTimestamp}))});
 const heat = (...drivers) => ({drivers});
 const source = (file, entries) => ({file,raceData:{races:entries.map(([race])=>race)},details:{heats:Object.fromEntries(entries.map(([,category],i)=>[i,{category}]))}});
@@ -31,4 +31,14 @@ test("ties share position instead of picking a winner alphabetically",()=>{
     const a=source("a.json",[[heat(driver("Kelly",[100,4000])),"Open"]]);
     const b=source("b.json",[[heat(driver("Steve",[0,3900])),"Open"]]);
     assert.deepEqual(rank([a,b])[0].standings.map(r=>r.rank),[1,1]);
+});
+
+test("hand-picked runs can have different names but must be archived on the same date",()=>{
+    const a={date:"2026-10-11",title:"Tim's laps",file:"a.json"};
+    const b={...a,title:"Kelly's laps",file:"b.json"};
+    const c={...b,date:"2026-10-12",file:"c.json"};
+    const pool=[a,b,c];
+    assert.deepEqual(selectUploads(pool,"a.json").selected,[a]);
+    assert.deepEqual(selectUploads(pool,"a.json",["a.json","b.json","c.json","not-listed.json"]).selected,[a,b]);
+    assert.equal(selectUploads(pool,"missing.json"),null);
 });

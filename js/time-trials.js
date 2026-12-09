@@ -13,6 +13,15 @@ const TimeTrials = (() => {
         return groups;
     };
 
+    function selectUploads(entries, anchor, requested = []) {
+        const current = entries.find(row => row.file === anchor);
+        if (!current) return null;
+        const onDate = entries.filter(row => row.date === current.date);
+        const chosen = new Set(requested);
+        const match = groupArchive(onDate).get(groupKey(current)) || [];
+        return {onDate, selected:chosen.size ? onDate.filter(row => chosen.has(row.file)) : match};
+    }
+
     function rank(sources, selectedClass = "") {
         const classes = new Map();
         for (const {file, raceData, details} of sources) {
@@ -51,6 +60,6 @@ const TimeTrials = (() => {
                 .map((row,i,rows) => ({...row, rank:rows.findIndex(other => other.best === row.best)+1}))
         }));
     }
-    return {groupArchive, groupKey, rank};
+    return {groupArchive, groupKey, selectUploads, rank};
 })();
 if (typeof module !== "undefined") module.exports = TimeTrials;

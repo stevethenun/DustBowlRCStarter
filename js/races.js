@@ -85,12 +85,42 @@ async function showTimeTrials(file, initial, selectedClass) {
         const response = await fetch("/data/races.json", {cache:"no-store"});
         if (!response.ok) throw new Error("The race archive couldn’t be loaded.");
         const archive = await response.json();
-        const current = archive.find(row => row.file === file);
-        if (!current) throw new Error("This result is no longer in the archive.");
-        const group = TimeTrials.groupArchive(archive).get(TimeTrials.groupKey(current)) || [];
-        if (group.length > 32) throw new Error("Too many matching uploads to compare at once.");
-        const sources = [{file, ...initial}];
-        const others = group.filter(row => row.file !== file);
+        const query = new URLSearchParams(location.search);
+        const selection = TimeTrials.selectUploads(archive, file, query.getAll("with"));
+        if (!selection) throw new Error("This result is no longer in the archive.");
+        const {onDate, selected:chosen} = selection;
+        const picker = document.getElementById("time-trials-picker");
+        const form = document.getElementById("time-trials-form");
+        const options = document.getElementById("time-trials-options");
+        options.replaceChildren();
+        const selected = new Set(chosen.map(row => row.file));
+        for (const entry of onDate) {
+            const label = document.createElement("label");
+            const box = document.createElement("input");
+            box.type = "checkbox"; box.name = "with"; box.value = entry.file; box.checked = selected.has(entry.file);
+            const text = [...(entry.heatNames || []), ...(entry.classes || [])].filter(Boolean);
+            label.append(box, document.createTextNode(entry.title + (text.length ? " · " + text.join(" · ") : "")));
+            options.append(label);
+        }
+        form.onsubmit = event => {
+            event.preventDefault();
+            const picked = new FormData(form).getAll("with");
+            if (picked.length < 2 || picked.length > 32) {
+                status.textContent = "Choose between 2 and 32 uploads.";
+                return;
+            }
+            const params = new URLSearchParams({file:picked[0], compare:"1"});
+            if (selectedClass) params.set("class", selectedClass);
+            picked.forEach(name => params.append("with", name));
+            location.href = "/raceday.html?" + params;
+        };
+        if (chosen.length < 2 || chosen.length > 32) {
+            picker.open = true;
+            status.textContent = chosen.length < 2 ? "Pick the runs you want to score together." : "Choose up to 32 uploads to compare.";
+            return;
+        }
+        const sources = selected.has(file) ? [{file, ...initial}] : [];
+        const others = chosen.filter(row => row.file !== file);
         for (let start = 0; start < others.length; start += 4) {
             sources.push(...await Promise.all(others.slice(start,start+4).map(async row => ({
                 file:row.file, ...await RaceDetails.request(row.file, null, true)
