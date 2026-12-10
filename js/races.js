@@ -72,6 +72,7 @@ async function loadRaceDay() {
         removePanel.hidden = true;
         raceName.textContent = "Results unavailable";
         raceDescription.textContent = error.message + " Choose another date from the race archive.";
+        document.dispatchEvent(new CustomEvent("dustbowl:heat", {detail:null}));
     }
 }
 
@@ -329,6 +330,10 @@ function renderRace(index) {
     renderStats(standings);
     renderLeaderboard(standings);
     renderLapTimes(standings);
+    document.dispatchEvent(new CustomEvent("dustbowl:heat", {detail:{
+        race:getRaceFileName(), heat:index, title:heatTitle(index), revision:labelState.revision,
+        canManage:!editorPanel.hidden
+    }}));
 }
 
 function buildStandings(race) {

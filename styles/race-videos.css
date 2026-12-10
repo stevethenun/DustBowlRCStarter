@@ -1,0 +1,24 @@
+.race-video-panel .race-video-sections{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;margin-top:14px}
+.race-video-card{min-width:0;background:#121315;border:1px solid var(--line);border-radius:8px;padding:clamp(12px,2vw,20px)}
+.race-video-card h3{font-size:1.15rem;margin:.2rem 0 .35rem}
+.race-video-card .race-video-private,.race-video-form p{font-size:.83rem;margin-top:.4rem}
+.race-video-panel .status{margin-top:.5rem;overflow-wrap:anywhere}
+.race-video-panel .status:empty{display:none}
+.race-video-form{margin-top:10px}
+.race-video-form input{width:100%}
+.race-video-form button,.race-video-picker{margin-top:10px}
+.race-video-picker{position:relative;overflow:hidden;cursor:pointer}
+.race-video-picker:focus-within{outline:3px solid var(--amber);outline-offset:4px}
+.race-video-picker input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.race-video-picker[aria-disabled=true]{opacity:.55;cursor:not-allowed}
+.race-video-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin-top:10px}
+.race-video-tile{min-width:0;background:#1a1b1e;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.race-video-tile video,.race-video-player iframe,.race-video-player>button{display:block;width:100%;aspect-ratio:16/9;border:0;background:#08090a}
+.race-video-tile video{object-fit:contain}
+.race-video-player{margin-top:.6rem;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#090a0b}
+.race-video-player>button{color:var(--paper);background:radial-gradient(ellipse at center,#403124 0%,#191614 48%,#0d0e10 100%);min-height:108px;font-weight:800;letter-spacing:.02em}
+.race-video-player>button:hover{color:var(--amber)}
+.race-video-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;padding:7px 10px}
+.race-video-actions a{color:var(--amber);text-decoration:underline;text-underline-offset:3px}
+.race-video-actions button{min-height:40px}
+@media(max-width:720px){.race-video-panel .race-video-sections{grid-template-columns:minmax(0,1fr)}}

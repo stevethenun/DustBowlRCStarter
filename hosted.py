@@ -22,6 +22,7 @@ import club_state
 import clubhouse_nav
 import live_race
 import track_records
+import race_media
 
 ROOT = Path(__file__).resolve().parent
 GITHUB_REPO = os.environ.get("RACE_DATA_REPO", "").strip()
@@ -56,17 +57,17 @@ class StorageError(Exception):
 def configured():
     return bool(GITHUB_TOKEN and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", GITHUB_REPO))
 
-def github(path="", method="GET", payload=None, raw=False, missing=False):
+def github(path="", method="GET", payload=None, raw=False, missing=False, metadata=False):
     if not configured():
         raise StorageError("Race uploads need a private GitHub repository and token configured in Render.")
-    return github_request(GITHUB_REPO, GITHUB_TOKEN, path, method, payload, raw, missing)
+    return github_request(GITHUB_REPO, GITHUB_TOKEN, path, method, payload, raw, missing, metadata)
 
-def github_request(repo, token, path="", method="GET", payload=None, raw=False, missing=False):
+def github_request(repo, token, path="", method="GET", payload=None, raw=False, missing=False, metadata=False):
     request = Request("https://api.github.com/repos/" + repo + path,
         data=json.dumps(payload).encode() if payload is not None else None,
         method=method, headers={
             "Authorization": "Bearer " + token,
-            "Accept": "application/vnd.github.raw+json" if raw else "application/vnd.github+json",
+            "Accept": "application/vnd.github.raw+json" if raw else ("application/vnd.github.object+json" if metadata else "application/vnd.github+json"),
             "Content-Type": "application/json",
             "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "DustBowlRC"})
@@ -445,6 +446,113 @@ def photo_path(race, photo):
     return photo_folder(race) + "/" + photo + ".jpg"
 
 class Handler(BaseHTTPRequestHandler):
+    def media_store(self, query):
+        name = query.get("race", [""])[0]
+        heat = query.get("heat", [""])[0]
+        if not FILE_RE.fullmatch(name) or len(name) > 200 or not re.fullmatch(r"0|[1-9][0-9]{0,2}", heat):
+            raise ValueError("Choose a valid race.")
+        revision = query.get("revision", [""])[0]
+        if not re.fullmatch(r"[a-f0-9]{64}", revision):
+            raise ValueError("Reload the race page before opening videos.")
+        require_private()
+        stored = read_catalog()[0].get(name, {})
+        if detail_revision(stored) != revision:
+            raise race_media.MediaError(409, "Race details changed. Reload the race page before using videos.")
+        view = race_view(name, stored)
+        index = int(heat)
+        if view is None or index >= len(view[1]):
+            raise race_media.MediaError(404, "This race is no longer in the archive.")
+        return race_media.MediaStore(github, GITHUB_BRANCH, detail_ref(), name, view[1][index])
+
+    def read_media_body(self, limit):
+        length = self.headers.get("Content-Length", "")
+        if self.headers.get("Transfer-Encoding") or not re.fullmatch(r"[0-9]{1,10}", length):
+            raise race_media.MediaError(400, "The upload must specify its size.")
+        length = int(length)
+        if not 0 < length <= limit:
+            raise race_media.MediaError(413, "File too large or empty. Trim the clip or use YouTube.")
+        self.connection.settimeout(25)
+        body = self.rfile.read(length)
+        if len(body) != length:
+            raise race_media.MediaError(400, "The upload ended early. Try again.")
+        return body
+
+    def race_media_request(self, query, write=False, video=False):
+        if write and (self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site")
+                      or self.headers.get("X-DustBowl-Video") != "1"):
+            self.reply(403, {"error":"Make changes from the signed-in race page."})
+            return
+        try:
+            action = query.get("action", [""])[0]
+            ident = query.get("id", [""])[0]
+            if video:
+                store = self.media_store(query)
+                blob = github(store.clip(ident) + detail_ref(), raw=True, missing=True)
+                if not blob or len(blob) > race_media.MAX_OUTPUT_BYTES or blob[4:8] != b"ftyp":
+                    raise race_media.MediaError(404, "Clip not found.")
+                extra = {"Accept-Ranges": "bytes"}
+                request_range = self.headers.get("Range")
+                if request_range:
+                    window = race_media.byte_window(request_range, len(blob))
+                    if window is None:
+                        self.send_data(416, b"", "video/mp4", {**extra, "Content-Range": f"bytes */{len(blob)}"})
+                    else:
+                        start, end = window
+                        self.send_data(206, blob[start:end+1], "video/mp4",
+                                       {**extra, "Content-Range": f"bytes {start}-{end}/{len(blob)}"})
+                else:
+                    self.send_data(200, blob, "video/mp4", extra)
+                return
+            if not write:
+                self.reply(200, self.media_store(query).list())
+                return
+            ctype = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if action == "upload":
+                if ctype not in ("video/mp4", "video/quicktime", "application/octet-stream"):
+                    raise race_media.MediaError(415, "Choose an MP4 or MOV video.")
+                if not race_media.ENCODING.acquire(blocking=False):
+                    raise race_media.MediaError(429, "A clip is already uploading. Try again shortly.")
+                try:
+                    # Reject stale or full heats prior to any expensive media work.
+                    store = self.media_store(query)
+                    if len(store.clips()) >= race_media.CLIP_LIMIT:
+                        raise race_media.MediaError(409, "This race already has three clips. Remove one before adding another.")
+                    blob = race_media.normalize_clip(self.read_media_body(race_media.MAX_INPUT_BYTES))
+                    with DETAILS_LOCK, race_media.WRITE_LOCK:
+                        result = self.media_store(query).add_clip(blob)
+                    self.reply(200 if result.get("duplicate") else 201, result)
+                finally:
+                    race_media.ENCODING.release()
+                return
+            if action == "youtube":
+                if ctype != "application/json":
+                    raise race_media.MediaError(415, "Save the YouTube link from the race page.")
+                ident = race_media.json_link(self.read_media_body(1500))
+            with DETAILS_LOCK, race_media.WRITE_LOCK:
+                store = self.media_store(query)
+                if action == "remove":
+                    result = store.remove_clip(ident)
+                elif action == "youtube":
+                    result = store.add_replay(ident)
+                elif action == "remove-youtube":
+                    result = store.remove_replay(ident)
+                else:
+                    raise ValueError("Choose a video action.")
+            self.reply(201 if action == "youtube" else 200, result)
+        except race_media.MediaError as exc:
+            self.reply(exc.status, {"error":str(exc)})
+        except (ValueError, UnicodeError, RecursionError) as exc:
+            self.reply(400, {"error":str(exc)})
+        except TimeoutError:
+            self.reply(408, {"error":"The upload timed out. Try a shorter clip."})
+        except StorageError as exc:
+            if "HTTP 409" in str(exc) or "HTTP 422" in str(exc):
+                self.reply(409, {"error":"Race video storage changed. Refresh and try again."})
+            else:
+                self.reply(503, {"error":str(exc)})
+        except RuntimeError:
+            self.reply(503, {"error":"Clip processing is temporarily unavailable. You can still add a YouTube link."})
+
     def photo_get(self, query, image=False):
         race = query.get("race",[""])[0]
         photo = query.get("id",[""])[0]
@@ -605,7 +713,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = unquote(urlsplit(self.path).path)
         if path == "/health":
-            self.reply(200, {"status":"ok"})
+            self.reply(200, {"status":"ok", "raceVideoUploads": race_media.clip_processing_available()})
             return
         if path == "/login":
             if self.signed_in():
@@ -622,6 +730,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(404, {"error": "Not found"})
             return
         if not self.auth():
+            return
+        if path in ("/api/race-videos", "/api/race-video"):
+            self.race_media_request(parse_qs(urlsplit(self.path).query), video=path == "/api/race-video")
             return
         if path in ("/api/race-photos", "/api/race-photo"):
             self.photo_get(parse_qs(urlsplit(self.path).query), image=path.endswith("race-photo"))
@@ -729,6 +840,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path in ("/api/club-schedule", "/api/pit-board"):
             self.club_document("schedule" if path.endswith("club-schedule") else "pit", write=True)
+            return
+        if path == "/api/race-videos":
+            self.race_media_request(parse_qs(urlsplit(self.path).query), write=True)
             return
         if path == "/api/race-photos":
             self.photo_write(parse_qs(urlsplit(self.path).query))
