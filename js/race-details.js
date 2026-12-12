@@ -1,7 +1,7 @@
 "use strict";
 
 const RaceDetails = (() => {
-    const starter = ["2WD Brushed", "Open"];
+    const starter = ["2WD Brushed", "2WD Brushless", "4WD Brushless", "Open"];
     const key = value => String(value || "").trim().toLowerCase();
     const unique = values => [...new Map(values.filter(Boolean).map(value => [key(value), value])).values()]
         .sort((a, b) => a.localeCompare(b));

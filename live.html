@@ -10,7 +10,10 @@
   <link rel="manifest" href="/race-app.json">
   <link rel="stylesheet" href="/styles/trackside.css"><link rel="stylesheet" href="/styles/track-menu.css"><script src="/js/track-menu.js" defer></script>
   <link rel="stylesheet" href="/styles/live-race-view.css">
+  <link rel="stylesheet" href="/styles/race-program.css">
   <script src="/js/race-app.js" defer></script>
+  <script src="/js/race-program.js" defer></script>
+  <script src="/js/race-program-view.js" defer></script>
   <script src="/js/live-race-view.js" defer></script>
 </head>
 <body class="live-standings">
@@ -63,9 +66,17 @@
         </div>
         <p id="lv-no-drivers" class="live-view-no-drivers" hidden>Waiting for the controller to post the driver list.</p>
       </section>
+      <section class="panel program-view" id="lv-program" aria-labelledby="lv-program-title" hidden>
+        <p class="eyebrow">02 / RACE DAY PROGRAM</p>
+        <h2 id="lv-program-title">Heats &amp; mains</h2>
+        <p class="program-note" id="lv-program-stamp"></p>
+        <div class="program-next" id="lv-program-next"></div>
+        <div id="lv-program-run"></div>
+        <div id="lv-program-classes"></div>
+      </section>
       <section class="panel live-view-archive" aria-labelledby="lv-archive-title">
         <div>
-          <p class="eyebrow">02 / OFFICIAL ARCHIVE</p>
+          <p class="eyebrow">03 / OFFICIAL ARCHIVE</p>
           <h2 id="lv-archive-title">Posted race results</h2>
           <p>For official results and photos, open the race archive. This live board is separate.</p>
         </div>

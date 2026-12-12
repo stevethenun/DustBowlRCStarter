@@ -1,0 +1,44 @@
+/* Race day program: heats and mains per class, on the Race Console and Live Standings */
+.program-note { margin-block: 6px 10px; font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
+#program-form textarea { display: block; width: 100%; margin-top: 4px; resize: vertical; min-height: 110px; padding: 10px 12px; font: inherit; color: var(--paper); background: #121315; border: 1px solid #626162; border-radius: 5px; }
+.program-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; margin-block: 12px; padding: 12px 14px; background: #151618; border: 1px solid #8c713a; border-left: 3px solid var(--amber); border-radius: 7px; }
+.program-next > div { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.program-next strong { display: block; color: var(--paper); font-size: 1.05rem; }
+.program-next .program-note { margin-block: 4px 0; }
+.program-next .program-live { color: var(--red); }
+.program-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-block: 10px; }
+.program-tools .status { flex-basis: 100%; margin-top: 0; min-height: 0; }
+.program-tools .status:empty { display: none; }
+.program-file { position: relative; overflow: hidden; cursor: pointer; }
+.program-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.program-file:focus-within { outline: 3px solid var(--amber); outline-offset: 4px; }
+.program-preview { margin-block: 12px; padding: 12px 14px; background: #151618; border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: 7px; overflow-wrap: anywhere; }
+.program-preview h3 { font-size: 1rem; }
+.program-import-list { display: grid; gap: 12px; margin: 10px 0 12px; padding-left: 1.4rem; }
+.program-import-list strong { color: var(--paper); }
+.program-import-list .program-note { margin-block: 2px 6px; }
+.program-heading { margin-top: 16px; font: 800 .78rem/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--amber); }
+.program-section { margin-top: 6px; }
+.program-section > summary, .program-class summary { cursor: pointer; padding: 8px 0; color: var(--amber); font-weight: 800; }
+.program-list { list-style: none; margin: 6px 0 12px; padding: 0; display: grid; gap: 8px; }
+.program-heat { padding: 10px 12px; background: #141416; border: 1px solid var(--line); border-radius: 7px; min-width: 0; overflow-wrap: anywhere; }
+.program-heat.is-next { border-color: var(--amber); }
+.program-heat.is-live { border-color: var(--red); }
+.program-heat.is-done { border-color: #46603f; }
+.program-heat h3 { font-size: 1rem; line-height: 1.35; }
+.program-chip { display: inline-block; margin-left: 8px; padding: 1px 6px; border: 1px solid currentColor; border-radius: 4px; font: 800 .66rem/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); vertical-align: middle; }
+.is-next .program-chip { color: var(--amber); }
+.is-live .program-chip { color: var(--red); }
+.is-done .program-chip { color: #a7d89a; }
+.program-grid { margin-block: 4px; color: var(--paper); }
+.program-heat .quiet, .program-class .quiet { min-height: 44px; }
+.program-results { margin: 6px 0; padding-left: 1.5rem; font-variant-numeric: tabular-nums; color: var(--paper); }
+.program-editor { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.program-entry { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem 7rem; gap: 6px; align-items: center; margin-bottom: 6px; }
+.program-entry-name { color: var(--paper); font-weight: 750; overflow-wrap: anywhere; }
+.program-class { border-top: 1px solid var(--line); padding-block: 6px; overflow-wrap: anywhere; }
+.program-class h3 { margin-top: 10px; font-size: .95rem; }
+.program-view [hidden] { display: none !important; }
+@media (max-width: 420px) { .program-entry { grid-template-columns: minmax(0, 1fr) 4.4rem 6.2rem; } }
+.program-known { margin-bottom: 12px; }
+.program-known > summary { cursor: pointer; padding: 6px 0; color: var(--muted); font-weight: 750; }

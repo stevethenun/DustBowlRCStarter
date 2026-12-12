@@ -45,6 +45,43 @@ On an iPhone or any other phone, sign in and open **Live Standings**. It refresh
 
 Only one controller can publish at a time. If its updates stop for about 45 seconds, the viewer shows an interrupted heat. A restarted server can lose a live heat. The live board is temporary and never modifies or publishes official results; continue to upload LapMonitor JSON separately.
 
+## Race day program: heats and mains
+Before the first heat, use **Heats & mains** at the top of the Race Console. Pick a class
+(2WD Brushed, 2WD Brushless, 4WD Brushless, Open, or another class), enter one racer per
+line exactly as they're named in LapMonitor, and tap **Add to program**. The defaults
+follow a typical club day; change them under **Format** before adding the class.
+
+- **Up to 4 cars per race.** Racers are split into the fewest qualifying heats, in the order
+  entered, with heat sizes within one car of each other.
+- **3 qualifying rounds of 5 minutes.** Every run is ranked by most laps in the least time,
+  timed from each driver's first pass. A racer's best run counts, and their next-best run
+  breaks ties.
+- **Straight 6-minute mains** with a grid start, gridded by qualifying order: the A-Main
+  takes the top 4, the B-Main the next 4, and so on. Nobody races a main alone, so 5 racers
+  make a top-3 A-Main and a 2-car B-Main. Set bump-ups to 1–3 if lower-main winners should
+  move up to the back of the next main.
+- Round 1 runs every class's heats before round 2, then the lower mains, then the A-Mains.
+
+**Fill results from LapMonitor** after each round by choosing its JSON export. Each race
+goes to the earliest open heat whose grid holds all of its drivers who completed a lap, so
+the same group's runs fill Qualifier 1, 2 and 3 in turn, and the mains fill from the grids
+qualifying set. As in the club archive, a driver's first crossing is the launch pass. Check
+the preview, move or skip any race, then tap **Fill**. Exports that repeat earlier races are
+fine: races already in the program, and races from another day, are skipped. Driver names
+must match the program (capital letters and extra spaces don't matter).
+
+**Show this program on Live Standings** (on by default) shares the run order, grids, results
+and final order with signed-in spectators on the Live page, marking the heat on the live
+board as On track. Like the live board, the shared copy is temporary: the console keeps the
+program on this device and shares it again after every change and every two minutes while
+it's open, so a server restart only blanks it until then. One console shares at a time;
+another console has to choose **Share this program instead**.
+
+A heat run on this console still joins the program when its name and class match (**Load
+into console** sets both), and **Enter results** takes laps and total time by hand. Use
+**Edit racers** for late entries before a class has any results. Nothing here changes the
+official archive, so keep uploading LapMonitor JSON as usual.
+
 ## What matches LapMonitor
 
 Based on the [official Android settings guide](https://lapmonitor.com/store/en/content/21-lapmonitor-android-guide-application)

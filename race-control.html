@@ -10,6 +10,7 @@
   <link rel="manifest" href="/race-app.json">
   <link rel="stylesheet" href="/styles/trackside.css"><link rel="stylesheet" href="/styles/track-menu.css"><script src="/js/track-menu.js" defer></script>
   <link rel="stylesheet" href="/styles/live-race-control.css">
+  <link rel="stylesheet" href="/styles/race-program.css">
   <script src="/js/race-app.js" defer></script>
   <script src="/js/race-sounds.js" defer></script>
   <script src="/js/chaos-lines.js" defer></script>
@@ -18,6 +19,8 @@
   <script src="/js/timing-engine.js" defer></script>
   <script src="/js/timing-history.js" defer></script>
   <script src="/js/live-race-control.js" defer></script>
+  <script src="/js/race-program.js" defer></script>
+  <script src="/js/race-program-panel.js" defer></script>
   <script src="/js/pit-radio-archive.js" defer></script>
 </head>
 <body>
@@ -44,6 +47,50 @@
         </div>
       </section>
 
+      <section class="panel program-panel" aria-labelledby="program-title" id="race-program">
+        <p class="eyebrow">00 / RACE DAY PROGRAM</p>
+        <h2 id="program-title">Heats &amp; mains</h2>
+        <p class="program-note">Add each class and its racers. The console splits them into qualifying heats, ranks every run by most laps in the least time, and fills the mains from that order. After each round, fill the results from your LapMonitor export. Spectators can follow along on Live Standings.</p>
+        <p class="status" id="program-stale" role="status" hidden></p>
+        <div class="program-next" id="program-next" hidden></div>
+        <div class="program-tools" id="program-tools" hidden>
+          <label class="button outline program-file">Fill results from LapMonitor<input type="file" id="program-import" accept=".json,application/json"></label>
+          <label class="control-option"><input type="checkbox" id="program-share" checked> Show this program on Live Standings</label>
+          <p class="status" id="program-share-status" role="status"></p>
+          <button class="quiet" type="button" id="program-replace" hidden>Share this program instead</button>
+        </div>
+        <div class="program-preview" id="program-import-preview" hidden></div>
+        <details class="timing-options" id="program-add" open>
+          <summary>Add a class</summary>
+          <form id="program-form">
+            <div class="control-fields">
+              <label>Class<select name="preset"></select></label>
+              <label id="program-custom" hidden>Class name<input name="custom" maxlength="48" placeholder="e.g. Stadium Truck"></label>
+            </div>
+            <label>Racers (one per line)<textarea name="racers" rows="5" maxlength="3400" placeholder="Enter each racer’s name as it appears in LapMonitor"></textarea></label>
+            <details class="timing-options">
+              <summary>Format</summary>
+              <div class="control-fields">
+                <label>Cars per race<input name="size" type="number" inputmode="numeric" min="2" max="10" step="1"></label>
+                <label>Qualifying rounds<input name="rounds" type="number" inputmode="numeric" min="1" max="3" step="1"></label>
+                <label>Qualifier length (minutes)<input name="qualifyMinutes" type="number" inputmode="numeric" min="1" max="15" step="1"></label>
+                <label>Main length (minutes)<input name="mainMinutes" type="number" inputmode="numeric" min="1" max="30" step="1"></label>
+                <label>Bump-ups from each lower main (0 = straight mains)<input name="bumps" type="number" inputmode="numeric" min="0" max="3" step="1"></label>
+              </div>
+            </details>
+            <p class="program-note" id="program-preview" aria-live="polite"></p>
+            <div class="control-actions"><button class="button" type="submit" id="program-submit">Add to program</button><button class="quiet" type="button" id="program-cancel" hidden>Cancel edit</button></div>
+          </form>
+        </details>
+        <p class="status" id="program-status" role="status"></p>
+        <div id="program-run" hidden>
+          <h3 class="program-heading" id="program-order-title">Run order</h3>
+          <div id="program-list"></div>
+          <div id="program-classes"></div>
+          <div class="control-actions"><button class="quiet" type="button" id="program-clear">Clear program</button></div>
+        </div>
+      </section>
+
       <section class="panel" aria-labelledby="settings-title" id="race-setup">
         <p class="eyebrow">01 / BUILD A HEAT</p>
         <h2 id="settings-title">On the grid</h2>
@@ -53,7 +100,7 @@
             <div class="control-fields">
               <label>Race or heat name<input name="title" maxlength="100" required placeholder="e.g. Brushed A-Main"></label>
               <label>Class (optional)<input name="category" list="control-classes" maxlength="48" placeholder="e.g. 2WD Brushed"></label>
-              <datalist id="control-classes"><option value="2WD Brushed"></option><option value="Open"></option></datalist>
+              <datalist id="control-classes"><option value="2WD Brushed"></option><option value="2WD Brushless"></option><option value="4WD Brushless"></option><option value="Open"></option></datalist>
               <label>Session type<select name="session">
                 <option value="race">Race · clock starts at GO</option>
                 <option value="qualifying">Qualifying · each driver's first crossing starts their clock</option>

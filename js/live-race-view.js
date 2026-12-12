@@ -98,6 +98,7 @@
         write(get("lv-fresh"), Number.isNaN(+stamp) ? "Latest controller snapshot" : "Last controller update: " + localClock.format(stamp));
         drawRows(Array.isArray(race.standings) ? race.standings : []);
         paintClock();
+        document.dispatchEvent(new CustomEvent("dustbowl:live-race", {detail:race}));
     }
 
     function showWait() {
@@ -153,7 +154,11 @@
                 ![data.race.durationMs, data.race.elapsedMs, data.race.remainingMs].every(Number.isFinite))) throw new Error("Invalid heat");
             problem = "";
             if (data.race) showRace(data.race, data.serverNow);
-            else { current = null; showWait(); }
+            else {
+                current = null;
+                showWait();
+                document.dispatchEvent(new CustomEvent("dustbowl:live-race", {detail:null}));
+            }
         } catch {
             problem = navigator.onLine ? "network" : "offline";
             if (current) paintClock(); else showWait();
