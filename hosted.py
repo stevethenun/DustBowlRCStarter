@@ -21,6 +21,7 @@ from urllib.parse import urlsplit, unquote, parse_qs
 import club_state
 import clubhouse_nav
 import live_race
+import race_program
 import track_records
 import race_media
 
@@ -740,6 +741,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/live-race":
             self.reply(200, live_race.public())
             return
+        if path == "/api/race-program":
+            self.reply(200, race_program.public())
+            return
         if path == "/api/race-details":
             self.race_details(parse_qs(urlsplit(self.path).query))
             return
@@ -832,6 +836,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/live-race":
             self.update_live_race()
             return
+        if path == "/api/race-program":
+            self.update_race_program()
+            return
         if path == "/api/race-delete":
             self.race_delete(parse_qs(urlsplit(self.path).query), write=True)
             return
@@ -915,6 +922,23 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length).decode("utf-8"))
             self.reply(200, live_race.handle(body))
         except live_race.LiveConflict as exc:
+            self.reply(409, {"error": str(exc)})
+        except (ValueError, UnicodeError, RecursionError) as exc:
+            self.reply(400, {"error": str(exc)})
+
+    def update_race_program(self):
+        if (self.headers.get("Sec-Fetch-Site") == "cross-site" or self.headers.get("X-DustBowl-Program") != "1"
+                or self.headers.get("Content-Type", "").split(";", 1)[0].strip() != "application/json"):
+            self.reply(403, {"error": "Share the race day program from the signed-in Race Console."})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= race_program.MAX_BODY:
+                self.reply(413, {"error": "That race day program is too large to share."})
+                return
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            self.reply(200, race_program.handle(body))
+        except race_program.ProgramConflict as exc:
             self.reply(409, {"error": str(exc)})
         except (ValueError, UnicodeError, RecursionError) as exc:
             self.reply(400, {"error": str(exc)})

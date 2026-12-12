@@ -96,7 +96,7 @@ const server = http.createServer((req,res) => {
     await page.getByRole("button",{name:"Remove trackside clip 1"}).click();
     await checked(true,page.getByText("No trackside clips yet."));
     assert.deepEqual(writes.map(x=>[x.i,x.action,x.guard]),[[1,"youtube","1"],[1,"remove-youtube","1"],[1,"upload","1"],[1,"remove","1"]]);
-    assert.equal(await page.locator("#photo-heading").innerText(),"Race-day photos");
+    assert.equal(await page.locator("#photo-heading").textContent(),"Race-day photos");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
     assert.deepEqual(faults,[]);
     console.log("Race replay save/play/heat switch/delete and phone clip upload/persistence/delete verified in a 390px browser viewport (API fixture).");

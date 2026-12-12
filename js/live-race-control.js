@@ -462,6 +462,7 @@
             const report = value.report = history.capture(value);
             updateText(el("timing-save"),history.save(report) ?
                 "Saved to this device’s session history. Not an official result." : "History couldn’t be saved on this device. Download a copy below.");
+            window.dispatchEvent(new CustomEvent("dustbowl:heat-finished",{detail:report}));
             el("timing-json").hidden = el("timing-csv").hidden = false;
             refreshHistory();
         } else {

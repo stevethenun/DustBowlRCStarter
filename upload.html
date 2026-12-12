@@ -2,25 +2,27 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#121315"><title>Upload results | Dust Bowl RC</title><link rel="icon" type="image/png" sizes="64x64" href="/images/dust-bowl-icon-favicon.png"><link rel="apple-touch-icon" sizes="180x180" href="/images/dust-bowl-icon-apple-touch.png"><link rel="stylesheet" href="/styles/trackside.css"><link rel="stylesheet" href="/styles/track-menu.css"><script src="/js/track-menu.js" defer></script><link rel="manifest" href="/race-app.json"><script src="/js/race-app.js" defer></script></head><body class="upload-page"><a class="skip" href="#main">Skip to content</a><!-- CLUBHOUSE_HEADER --><main id="main"><section class="splash compact pit"><div class="site-width splash-inner"><div class="splash-copy"><p class="eyebrow"><span></span> PIT LANE / LAPMONITOR IMPORT</p><h1>Upload <em>results.</em></h1><p class="splash-sub">The race is run. Put it on the record.</p></div></div><div class="checker" aria-hidden="true"></div></section><div class="site-width content home-grid"><section class="panel"><p class="eyebrow">01 / IMPORT</p><h2>Upload race results</h2><p>Export your race day as JSON from LapMonitor, then add it to the club archive here.</p><div class="drop" id="drop"><label for="file">Choose or drop a JSON file</label><input type="file" id="file" accept=".json,.txt,application/json,text/plain"><p id="filename">Maximum 8 MB</p></div><details id="import-details" class="race-labels" hidden><summary>Set track, race names, and classes</summary><p>Optional. Choose the track layout, rename the session, or assign classes without changing the original export.</p><div id="import-editor" class="label-editor"></div></details><button type="button" class="button" id="upload" disabled>Import race day <span aria-hidden="true">→</span></button><p id="status" class="status" role="status" aria-live="polite"></p><a id="result" class="button outline" hidden>View imported results</a></section><aside class="panel pit-panel"><p class="eyebrow">02 / CREW NOTES</p><p class="weekend-link"><a href="/race-control.html">Open Race Console →</a></p><h2>Before you send it</h2><ol><li>Export the race day directly from LapMonitor.</li><li>Pick the JSON file and check its name.</li><li>Import, then open the results to verify the heat.</li></ol><h2>Share from LapMonitor</h2><p>On Android, open this site in Chrome, choose <strong>Add to Home screen → Install</strong>, then pick <strong>Dust Bowl RC</strong> from LapMonitor’s Share menu.</p><button type="button" id="install-race-app" class="button outline" hidden>Install Dust Bowl RC</button><p>On iPhone or iPad, use the club’s Share Sheet Shortcut when it’s set up, or save the export to Files and import it here.</p></aside></div></main><footer class="site-width site-foot"><span>DUST BOWL RC CLUB</span><span>OFF THE PAVEMENT. ON THE THROTTLE.</span></footer><script src="/js/race-inbox.js"></script><script src="/js/race-details.js"></script><script>
 const input=document.getElementById("file"),drop=document.getElementById("drop"),button=document.getElementById("upload"),status=document.getElementById("status"),result=document.getElementById("result");
 const detailsBox=document.getElementById("import-details"),editorBox=document.getElementById("import-editor");
-let selected, readLabels, busy=false;
+let selected, readLabels, selectedShare, busy=false, selectionVersion=0;
 const availableLabels=RaceDetails.available();
-async function select(f){
+async function select(f,shareId=null){
     if(busy)return;
-    selected=f;readLabels=null;result.hidden=true;status.textContent="";detailsBox.hidden=true;button.disabled=true;
+    const version=++selectionVersion;
+    selected=f;selectedShare=shareId;readLabels=null;result.hidden=true;status.textContent="";detailsBox.hidden=true;button.disabled=true;
     editorBox.replaceChildren();
     document.getElementById("filename").textContent=f?f.name+" · "+Math.ceil(f.size/1024)+" KB":"Maximum 8 MB";
     if(!f)return;
     if(f.size>8388608){status.textContent="File exceeds 8 MB.";return;}
     try {
         const payload=JSON.parse((await f.text()).replace(/^\uFEFF/,""));
-        if(selected!==f)return;
+        if(selectionVersion!==version)return;
         if(!Array.isArray(payload.races)||!payload.races.length||payload.races.length>500)throw new Error();
         const labels=await availableLabels;
-        if(selected!==f)return;
+        if(selectionVersion!==version)return;
         readLabels=RaceDetails.editor(editorBox,payload.races,{},labels);
-        detailsBox.hidden=false;detailsBox.open=Boolean(pending);button.disabled=false;
+        detailsBox.hidden=false;detailsBox.open=Boolean(shareId);button.disabled=false;
+        if(shareId)status.textContent="Shared from LapMonitor. You can choose the track, race name, and classes before importing.";
     }catch{
-        if(selected===f)status.textContent="Choose a valid LapMonitor JSON export with 1–500 heats.";
+        if(selectionVersion===version)status.textContent="Choose a valid LapMonitor JSON export with 1–500 heats.";
     }
 }
 input.addEventListener("change",()=>select(input.files[0]));drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("active")});drop.addEventListener("dragleave",()=>drop.classList.remove("active"));drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("active");select(e.dataTransfer.files[0])});
@@ -29,33 +31,61 @@ button.addEventListener("click",async()=>{
     let labels;
     try { labels=readLabels?.(); }
     catch(error) { status.textContent=error.message; return; }
+    const shareId=selectedShare;
     busy=true;button.disabled=true;input.disabled=true;status.textContent="Importing...";result.hidden=true;
     try{
-        const r=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","X-DustBowl-Upload":"1"},body:await selected.text()});
-        const data=await r.json();if(!r.ok)throw new Error(data.error||"Upload failed");
+        const body=await selected.text();
+        const r=await fetch("/api/upload",{method:"POST",headers:{"Content-Type":"application/json","X-DustBowl-Upload":"1"},body})
+            .catch(()=>{throw new Error("Connection lost before the import was confirmed. Tap Import race day again. Your choices are kept, and the race won’t be added twice.");});
+        const data=await r.json().catch(()=>{throw new Error("The club site didn’t confirm the import (HTTP "+r.status+"). Wait a moment, then tap Import race day again.");});
+        if(!r.ok)throw new Error(data.error||"Upload failed");
         result.href="/raceday.html?file="+encodeURIComponent(data.file);result.hidden=false;
         status.textContent=data.duplicate?"Already imported. Open the results to edit its name, track, or class.":"Race day saved successfully.";
-        if(!data.duplicate&&(labels?.title||labels?.track||Object.keys(labels?.heats||{}).length)){
+        const outcome=labels?.title||labels?.track||Object.keys(labels?.heats||{}).length
+            ? await saveLabels(data,labels,body) : null;
+        if(outcome)status.textContent=outcome.message;
+        if(shareId&&!outcome?.retry){
             try{
-                const state=await RaceDetails.request(data.file);
-                if(Object.keys(state.details||{}).length)throw new Error("Already edited");
-                await RaceDetails.request(data.file,{...labels,revision:state.revision});
-                status.textContent="Race day and labels saved.";
-            }catch{
-                status.textContent="Results saved, but the labels weren’t saved. Open the results and use Edit race details.";
-            }
+                await raceInbox.remove(shareId);
+                selectedShare=null;
+                const url=new URL(location.href);
+                if(url.searchParams.get("shared")===shareId){
+                    url.searchParams.delete("shared");
+                    history.replaceState(history.state,"",url);
+                }
+            }catch{}
         }
-        if(pending)await raceInbox.remove(pending).catch(()=>{});
     }catch(e){status.textContent=e.message;}
     finally{busy=false;input.disabled=false;button.disabled=false;}
 });
+// A retry after a lost reply comes back as a duplicate, so apply the chosen labels then too,
+// but only to an entry with no saved labels whose heats still line up with this file.
+const tidy=value=>String(value||"").trim().replace(/\s+/g," ");
+const labelKey=d=>JSON.stringify([tidy(d.title),tidy(d.track),Object.entries(d.heats||{})
+    .map(([i,h])=>[Number(i),tidy(h.name),tidy(h.category)]).filter(([,name,cls])=>name||cls).sort((a,b)=>a[0]-b[0])]);
+async function saveLabels(data,labels,body){
+    const saved={message:data.duplicate?"Already imported. Labels saved.":"Race day and labels saved."};
+    try{
+        const state=await RaceDetails.request(data.file,null,data.duplicate);
+        if(data.duplicate&&state.raceData?.races?.length!==JSON.parse(body.replace(/^\uFEFF/,"")).races.length)
+            return {message:"Already imported, but some of its heats were removed, so the labels weren’t applied. Open the results and use Edit race details."};
+        if(Object.keys(state.details||{}).length)return labelKey(state.details)===labelKey(labels)?saved:
+            {message:(data.duplicate?"Already imported with other labels":"Results saved, but other labels were saved first")+", so yours weren’t applied. Open the results to check them."};
+        await RaceDetails.request(data.file,{...labels,revision:state.revision});
+        return saved;
+    }catch{
+        return {retry:true,message:(data.duplicate?"Already imported":"Results saved")+", but the labels weren’t saved. Tap Import race day again, or open the results and use Edit race details."};
+    }
+}
 const params = new URLSearchParams(location.search);
 const pending = params.get("shared");
 if (pending && /^[a-f0-9-]{36}$/.test(pending)) {
+  const version=selectionVersion;
   raceInbox.read(pending).then(file => {
-    if (file) { select(file); status.textContent="Shared from LapMonitor. You can choose the track, race name, and classes before importing."; }
-    else status.textContent="The shared file expired or is missing. Share it again from LapMonitor.";
-  }).catch(() => {status.textContent="Couldn’t open the shared file. Try sharing it again.";});
+    if(selectionVersion!==version)return;
+    if(file) return select(file,pending);
+    status.textContent="The shared file expired or is missing. Share it again from LapMonitor.";
+  }).catch(() => {if(selectionVersion===version)status.textContent="Couldn’t open the shared file. Try sharing it again.";});
 } else if (params.has("share-failed")) {
   status.textContent=params.get("share-failed")==="2" ? "That export exceeds 8 MB." : "No compatible file reached the club. Export the LapMonitor JSON and choose it here.";
 }
